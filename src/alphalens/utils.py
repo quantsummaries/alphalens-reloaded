@@ -999,7 +999,9 @@ def get_forward_returns_columns(
 
     if require_exact_day_multiple:
         pattern = re.compile(r"^(\d+([D]))+$", re.IGNORECASE)
-        valid_columns = [(pattern.match(col) is not None) for col in columns]
+        valid_columns = [
+            isinstance(col, str) and pattern.match(col) is not None for col in columns
+        ]
 
         if (
             warn_on_drop
@@ -1013,7 +1015,9 @@ def get_forward_returns_columns(
             _NON_EXACT_DAY_WARNING_EMITTED = True
     else:
         pattern = re.compile(r"^(\d+(?:D|h|ms|us|ns|m|s))+$", re.IGNORECASE)
-        valid_columns = [(pattern.match(col) is not None) for col in columns]
+        valid_columns = [
+            isinstance(col, str) and pattern.match(col) is not None for col in columns
+        ]
 
     return columns[valid_columns]
 

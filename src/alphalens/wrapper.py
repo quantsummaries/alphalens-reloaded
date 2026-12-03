@@ -8,8 +8,62 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-import alphalens
+from . import performance, plotting, tears, utils
 
+
+def factor_data_to_port_rets(factor_data: pd.DataFrame,
+                             demeaned: bool = True,
+                             group_adjust: bool = False,
+                             equal_weight: bool = True) -> pd.DataFrame:
+    """Compute portfolio returns for each feature and forward-return horizon.
+
+    Args:
+        factor_data: A Pandas DataFrame indexed by ("date", "asset") with
+            "feature", "feature_value", and at least one forward-return column
+            named by its duration, such as "1D", "5D", "30m", or "1D2h".
+        group_adjust: Compute group-neutral portfolio weights. Requires a
+            "group" column in factor_data when True.
+
+    Returns:
+        A Pandas DataFrame containing portfolio returns for each feature, with columns "date", "feature", and return columns.
+
+    Raises:
+        ValueError: If no forward-return horizon columns are recognized or
+            "group" is missing when group_adjust is True.
+    """
+    # if the 'feature' or 'feature_value' columns are not present or contain null values, raise an error
+    if 'feature' not in factor_data.columns or 'feature_value' not in factor_data.columns:
+        raise ValueError("Input factor_data must contain 'feature' and 'feature_value' columns.")
+    if factor_data['feature'].isnull().any() or factor_data['feature_value'].isnull().any():
+        raise ValueError("'feature' and 'feature_value' columns must not contain null values.")
+    if group_adjust and "group" not in factor_data.columns:
+        raise ValueError("group_adjust=True requires a 'group' column in factor_data.")
+
+    return_columns = utils.get_forward_returns_columns(factor_data.columns)
+    if return_columns.empty:
+        raise ValueError(
+            "Input factor_data must contain at least one forward-return column "
+            "named by its horizon, such as '1D', '5D', or '30m'."
+        )
+
+    port_ret_list = []
+    for feature in factor_data["feature"].unique():
+        df = factor_data[factor_data["feature"] == feature].copy()
+        df = df.rename(columns={"feature_value": "factor"})
+        port_ret = performance.factor_returns(
+            factor_data=df,
+            demeaned=demeaned,
+            group_adjust=group_adjust,
+            equal_weight=equal_weight,
+            by_asset=False
+        )
+        feature_labels = [feature] * len(port_ret)
+        port_ret_list.append(port_ret.assign(feature=feature_labels).reset_index())
+    if port_ret_list:
+        return pd.concat(port_ret_list, ignore_index=True)
+
+    columns = pd.Index(["date", *return_columns, "feature"], name=return_columns.name)
+    return pd.DataFrame(columns=columns)
 
 def call_with_matching_args(func, *args, **kwargs):
     """Filters kwargs to only those accepted by func, keeping all positional args."""
@@ -56,7 +110,7 @@ def return_analysis_wrapper(data: pd.DataFrame,
     """
     # data frames indexed by quantiles, with columns being the average forward returns or standard error of
     # average forward returns
-    mean_return_by_q, std_err_by_q = alphalens.performance.mean_return_by_quantile(factor_data=data,
+    mean_return_by_q, std_err_by_q = performance.mean_return_by_quantile(factor_data=data,
                                                                                    by_date=False,
                                                                                    by_group=by_group,
                                                                                    demeaned=long_short,
@@ -64,7 +118,7 @@ def return_analysis_wrapper(data: pd.DataFrame,
                                                                                    )
 
     if tear_sheet_filepath:
-        rtrns_tbl = alphalens.tears.create_returns_tear_sheet(factor_data=data,
+        rtrns_tbl = tears.create_returns_tear_sheet(factor_data=data,
                                                               long_short=long_short,
                                                               group_neutral=group_neutral,
                                                               by_group=by_group,
@@ -74,30 +128,30 @@ def return_analysis_wrapper(data: pd.DataFrame,
                                                               equal_weight=equal_weight)
         print(f"\n*** Returns tear sheet saved to {tear_sheet_filepath}")
     else:
-        factor_returns = alphalens.performance.factor_returns(
+        factor_returns = performance.factor_returns(
             data, long_short, group_neutral, equal_weight=equal_weight)
-        alpha_beta = alphalens.performance.factor_alpha_beta(
+        alpha_beta = performance.factor_alpha_beta(
             data, factor_returns, long_short, group_neutral,
             periods_per_year=periods_per_year
         )
-        mean_quant_ret, _ = alphalens.performance.mean_return_by_quantile(
+        mean_quant_ret, _ = performance.mean_return_by_quantile(
             data, by_group=False, demeaned=long_short, group_adjust=group_neutral
         )
-        mean_quant_bydate, _ = alphalens.performance.mean_return_by_quantile(
+        mean_quant_bydate, _ = performance.mean_return_by_quantile(
             data, by_date=True, by_group=False,
             demeaned=long_short, group_adjust=group_neutral,
         )
         base_period = mean_quant_ret.columns[0]
         mean_quant_rateret = mean_quant_ret.apply(
-            alphalens.utils.rate_of_return, axis=0, base_period=base_period
+            utils.rate_of_return, axis=0, base_period=base_period
         )
         mean_quant_bydate = mean_quant_bydate.apply(
-            alphalens.utils.rate_of_return, axis=0, base_period=base_period
+            utils.rate_of_return, axis=0, base_period=base_period
         )
-        spread, _ = alphalens.performance.compute_mean_returns_spread(
+        spread, _ = performance.compute_mean_returns_spread(
             mean_quant_bydate, data["factor_quantile"].max(), data["factor_quantile"].min()
         )
-        rtrns_tbl = alphalens.plotting.plot_returns_table(
+        rtrns_tbl = plotting.plot_returns_table(
             alpha_beta, mean_quant_rateret, spread, tables_as_figures=tables_as_figures
         )
 
@@ -132,7 +186,7 @@ def information_analysis_wrapper(data: pd.DataFrame,
     """
 
     if tear_sheet_filepath:
-        summaries = alphalens.tears.create_information_tear_sheet(
+        summaries = tears.create_information_tear_sheet(
             factor_data=data,
             group_neutral=group_neutral,
             by_group=by_group,
@@ -144,11 +198,11 @@ def information_analysis_wrapper(data: pd.DataFrame,
     else:
         summaries = {}
         for ic_type in ["spearman", "pearson"]:
-            daily_ic = alphalens.performance.factor_information_coefficient(
+            daily_ic = performance.factor_information_coefficient(
                 factor_data=data, group_adjust=group_neutral,
                 by_group=by_group, ic_type=ic_type,
             )
-            summaries[ic_type] = alphalens.plotting.plot_information_table(
+            summaries[ic_type] = plotting.plot_information_table(
                 daily_ic, tables_as_figures=tables_as_figures, ic_type=ic_type,
                 lag=lag,
             )
@@ -175,7 +229,7 @@ def turnover_analysis_wrapper(data: pd.DataFrame,
     """
     period_str = f"{turnover_period}{period_unit}"
     try:
-        turnover_delta = alphalens.utils._coerce_timedelta(period_str)
+        turnover_delta = utils._coerce_timedelta(period_str)
     except Exception as exc:
         raise ValueError(
             f"Invalid turnover period {period_str!r}. Use whole-day units like 'D' or 'W'."
@@ -195,17 +249,17 @@ def turnover_analysis_wrapper(data: pd.DataFrame,
     # Calculate turnover
     quantile_factor = data['factor_quantile']
 
-    quantile_turnover = pd.concat([alphalens.performance.quantile_turnover(quantile_factor=quantile_factor,
+    quantile_turnover = pd.concat([performance.quantile_turnover(quantile_factor=quantile_factor,
                                                                            quantile=q,
                                                                            period=turnover_period_obs)
                                    for q in range(1, int(quantile_factor.max()) + 1)],
                                   axis=1)
 
-    factor_autocorr = alphalens.performance.factor_rank_autocorrelation(factor_data=data,
+    factor_autocorr = performance.factor_rank_autocorrelation(factor_data=data,
                                                                         period=turnover_period_obs)
 
     if tear_sheet_filepath:
-        alphalens.tears.create_turnover_tear_sheet(factor_data=data,
+        tears.create_turnover_tear_sheet(factor_data=data,
                                                    turnover_periods=[period_str],
                                                    tables_as_figures=tables_as_figures,
                                                    save_file=tear_sheet_filepath,
@@ -213,7 +267,7 @@ def turnover_analysis_wrapper(data: pd.DataFrame,
         print(f"\n*** Turnover tear sheet saved to {tear_sheet_filepath}")
 
     else:
-        alphalens.plotting.plot_turnover_table(
+        plotting.plot_turnover_table(
             pd.DataFrame({turnover_period_obs: factor_autocorr}),
             {turnover_period_obs: quantile_turnover},
             tables_as_figures=tables_as_figures,
@@ -298,7 +352,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
     if not os.path.exists(output_dir):
         os.makedirs(output_dir, exist_ok=True)
 
-    data_forward_return_cols = sorted(alphalens.utils.get_forward_returns_columns(data.columns))
+    data_forward_return_cols = sorted(utils.get_forward_returns_columns(data.columns))
     if data_forward_return_cols != sorted(fwd_rtrn_cols):
         raise ValueError("Forward return columns in data do not match fwd_rtrn_cols.")
 
@@ -314,7 +368,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
         df = df.rename(columns={f: 'factor'})
 
         ic_tear_sheet = os.path.join(output_dir, f"ic_tear_sheet_{f}.png")
-        ic_result = alphalens.wrapper.information_analysis_wrapper(data=df,
+        ic_result = information_analysis_wrapper(data=df,
                                                                    group_neutral=group_neutral,
                                                                    by_group=by_group,
                                                                    tables_as_figures=tables_as_figures,
@@ -344,7 +398,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
         df = data[[f]].copy()
         df = df.rename(columns={f: 'factor'})
 
-        clean_data = alphalens.utils.get_clean_factor(factor=df,
+        clean_data = utils.get_clean_factor(factor=df,
                                                       forward_returns=fwd_rtrn_data,
                                                       groupby=grp_by_series,
                                                       binning_by_group=binning_by_group,
@@ -352,7 +406,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
                                                       bins=bins)
 
         rtrn_tear_sheet = os.path.join(output_dir, f"rtrn_tear_sheet_{f}.png")
-        rtrn_result = alphalens.wrapper.return_analysis_wrapper(data=clean_data,
+        rtrn_result = return_analysis_wrapper(data=clean_data,
                                                                 long_short=long_short,
                                                                 group_neutral=group_neutral,
                                                                 by_group=by_group,
@@ -369,7 +423,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
         std_err_by_q_list.append(rtrn_result['std_err_by_q'])
 
         turnover_tear_sheet = os.path.join(output_dir, f"turnover_tear_sheet_{f}.png")
-        turnover_result = alphalens.wrapper.turnover_analysis_wrapper(data=clean_data,
+        turnover_result = turnover_analysis_wrapper(data=clean_data,
                                                                       turnover_period=turnover_period,
                                                                       period_unit=period_unit,
                                                                       tables_as_figures=tables_as_figures,
