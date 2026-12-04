@@ -163,6 +163,11 @@ Wrapper for alphalens full tear sheet function.
   - Builds cleaned factor data with `utils.get_clean_factor(..., binning_by_group=binning_by_group)`.
   - Runs `return_analysis_wrapper(...)` with `long_short`, `group_neutral`, and `by_group`, saving `rtrn_tear_sheet_<factor>.png`.
   - Runs `turnover_analysis_wrapper(...)`, saving `turnover_tear_sheet_<factor>.png`.
+- Low-level consumption of analysis flags:
+  - `long_short` is used only in the returns pipeline, mapping to `demeaned=long_short` in `performance.mean_return_by_quantile(...)`, `performance.factor_returns(...)`, `performance.factor_weights(...)`, and `performance.factor_alpha_beta(...)` (via `return_analysis_wrapper(...)`/`tears.create_returns_tear_sheet(...)`).
+  - `group_neutral` is used in both returns and IC pipelines, mapping to `group_adjust=group_neutral` in returns functions (`mean_return_by_quantile`, `factor_returns`, `factor_weights`, `factor_alpha_beta`) and in IC functions (`performance.factor_information_coefficient(...)`, `performance.mean_information_coefficient(...)`) via `information_analysis_wrapper(...)`/`tears.create_information_tear_sheet(...)`.
+  - `by_group` controls grouped breakout/reporting only (IC and return summaries/plots) via `performance.factor_information_coefficient(..., by_group=...)` and `performance.mean_return_by_quantile(..., by_group=...)`; it does not affect weight construction (`performance.factor_weights(...)`).
+  - `turnover_analysis_wrapper(...)` does not use `long_short`, `group_neutral`, or `by_group`.
 - Concatenates per-factor outputs into combined result tables.
 
 **Returns**
