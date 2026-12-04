@@ -183,6 +183,12 @@ Compute asset weights from factor values.
 - When `equal_weight=True`, uses factor signs instead of magnitudes. With `demeaned=True`, first subtracts the median, then gives each side half the gross exposure when both sides exist. Assets equal to the median receive zero weight; ties can leave unequal numbers of long and short assets.
 - A zero or missing gross normalization denominator returns the transformed values multiplied by zero; existing missing values remain missing.
 
+**Purpose of input arguments**
+
+- `demeaned`: Controls long/short centering. When enabled, weights are centered before normalization so positive and negative exposures can balance.
+- `group_adjust`: Controls group neutrality. When enabled, weights are first built inside each group, then rescaled at the date level so active groups contribute equally in gross terms.
+- `equal_weight`: Controls weighting scheme. When disabled, magnitudes of factor values determine weight size; when enabled, signs/buckets are equal-weighted instead.
+
 **Why `to_weights` is applied twice when `group_adjust=True`**
 
 - First pass (`groupby([date, group]).apply(to_weights, demeaned, equal_weight)`):
@@ -255,6 +261,31 @@ different asset counts. If all factors equal the median, all weights are zero.
 With `group_adjust=True`, the same construction runs separately within each
 date/group before the final date-level normalization described above.
 
+**Example: `demeaned=True, group_adjust=False, equal_weight=True`**
+
+Using one date with factors `(A, B, C) = (2.0, 1.0, -1.0)`:
+
+1. Subtract median (`1.0`) -> `(1, 0, -2)`.
+2. Convert to signs -> `(+1, 0, -1)`.
+3. Balance long/short sides and normalize gross to 1 -> **weights `(0.50, 0, -0.50)`**.
+
+**Example: `demeaned=True, group_adjust=True, equal_weight=True`**
+
+Using one date, two groups:
+
+| asset | group | factor |
+| --- | --- | ---: |
+| A | G1 | 2.0 |
+| B | G1 | 1.0 |
+| C | G2 | -1.0 |
+| D | G2 | -2.0 |
+
+1. First pass within each group (`demeaned=True`, `equal_weight=True`):
+   - G1 -> `A: +0.50`, `B: -0.50`
+   - G2 -> `C: +0.50`, `D: -0.50`
+2. Second pass across the date (`group_adjust=True`) rescales both groups together:
+   - **final weights: `A: +0.25`, `B: -0.25`, `C: +0.25`, `D: -0.25`**.
+
 [Back to TOC](#table-of-contents)
 
 ---
@@ -282,6 +313,13 @@ Equivalently:
 - Otherwise, aggregates to date-level portfolio returns.
 - Uses `sum(min_count=1)` so a date/horizon with no valid weighted returns remains `NaN`.
 - For date-level output, reattaches the input frequency only when the observed dates conform to it, without adding dates.
+
+**Purpose of input arguments**
+
+- `demeaned`: Builds a long/short portfolio by centering factor values before weighting, so long and short sides can balance instead of inheriting raw net bias.
+- `group_adjust`: Enforces group neutrality by constructing weights within each group first, then combining groups at the date level so no single group dominates.
+- `equal_weight`: Uses sign/bucket-based equal weighting rather than factor-magnitude weighting (with `demeaned=True`, balanced long/short sides are formed).
+- `by_asset`: Returns each asset's weighted return contribution (`weight × forward_return`) instead of summing to one portfolio return per date.
 
 **Worked example**
 
@@ -316,6 +354,40 @@ If `demeaned=False`, the same formula is used, but the weights come directly
 from the raw factor values rather than demeaned values. If `group_adjust=True`,
 weights are computed in a group-neutral way. If `equal_weight=True`, the code
 uses equal-weighted long/short buckets instead of factor-magnitude weights.
+
+**Example: `demeaned=True, group_adjust=False, equal_weight=True`**
+
+Using the same three assets and `1D` forward returns:
+
+1. Subtract the median factor (`1.0`): `A: +1`, `B: 0`, `C: -2`.
+2. Convert signs to equal-weight sides: `A: +1`, `B: 0`, `C: -1`.
+3. Balance long/short sides and normalize gross exposure to 1:
+   - Weights = `A: +0.50`, `B: 0`, `C: -0.50`.
+4. Compute weighted return:
+   - `A: 0.50 × 0.010 = 0.0050`
+   - `B: 0 × 0.020 = 0`
+   - `C: -0.50 × -0.010 = 0.0050`
+   - Total = `0.0100` (`1.0%`).
+
+**Example: `demeaned=True, group_adjust=True, equal_weight=True`**
+
+Now include groups and use one date with four assets:
+
+| asset | group | factor | `1D` forward return |
+| --- | --- | ---: | ---: |
+| A | G1 | 2.0 | 0.010 |
+| B | G1 | 1.0 | 0.020 |
+| C | G2 | -1.0 | -0.010 |
+| D | G2 | -2.0 | -0.030 |
+
+1. Build equal-weight long/short signals **within each group** (`demeaned=True`, `equal_weight=True`):
+   - G1 -> `A: +0.50`, `B: -0.50`
+   - G2 -> `C: +0.50`, `D: -0.50`
+2. Apply the date-level group-neutral normalization (`group_adjust=True`):
+   - Final weights = `A: +0.25`, `B: -0.25`, `C: +0.25`, `D: -0.25`.
+3. Compute weighted return:
+   - `0.25×0.010 + (-0.25)×0.020 + 0.25×(-0.010) + (-0.25)×(-0.030)`
+   - `= 0.0025` (`0.25%`).
 
 **Returns**
 
