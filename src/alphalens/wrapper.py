@@ -19,10 +19,12 @@ def factor_data_to_port_rets(factor_data: pd.DataFrame,
 
     Args:
         factor_data: A Pandas DataFrame indexed by ("date", "asset") with
-            "feature", "feature_value", and at least one forward-return column
+            "feature", "feature_value" (and optionally "group"), and at least one forward-return column
             named by its duration, such as "1D", "5D", "30m", or "1D2h".
+        demeaned: Whether to demean the factor values before computing portfolio returns.
         group_adjust: Compute group-neutral portfolio weights. Requires a
             "group" column in factor_data when True.
+        equal_weight: Whether to use equal-weighted portfolio returns.
 
     Returns:
         A Pandas DataFrame containing portfolio returns for each feature, with columns "date", "feature", and return columns.
@@ -206,7 +208,7 @@ def information_analysis_wrapper(data: pd.DataFrame,
                 daily_ic, tables_as_figures=tables_as_figures, ic_type=ic_type,
                 lag=lag,
             )
-    return {f"ic_{ic_type}": summary.T for ic_type, summary in summaries.items()}
+    return {f"ic_{ic_type}": summary for ic_type, summary in summaries.items()}
 
 def turnover_analysis_wrapper(data: pd.DataFrame,
                               turnover_period: int,
@@ -369,11 +371,11 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
 
         ic_tear_sheet = os.path.join(output_dir, f"ic_tear_sheet_{f}.png")
         ic_result = information_analysis_wrapper(data=df,
-                                                                   group_neutral=group_neutral,
-                                                                   by_group=by_group,
-                                                                   tables_as_figures=tables_as_figures,
-                                                                   tear_sheet_filepath=ic_tear_sheet,
-                                                                   lag=lag)
+                                                group_neutral=group_neutral,
+                                                by_group=by_group,
+                                                tables_as_figures=tables_as_figures,
+                                                tear_sheet_filepath=ic_tear_sheet,
+                                                lag=lag)
         ic_result['ic_spearman'].insert(0, 'factor', f)
         ic_result['ic_pearson'].insert(0, 'factor', f)
         ic_spearman_list.append(ic_result['ic_spearman'])
