@@ -159,8 +159,15 @@ Compute the mean IC across the full sample or over a time window.
 **Behavior**
 
 - Forwards `ic_type` to `factor_information_coefficient()`: `"spearman"` (default) or `"pearson"`.
+- `group_adjust` and `by_group` are passed through to `factor_information_coefficient()` **before** averaging.
+- When `group_adjust=True`, forward-return columns are demeaned within each `(date, group)` bucket, then IC is computed on those adjusted returns. This isolates within-group signal and removes group-level return shifts.
+- When `by_group=True`, IC is first computed separately for each `(date, group)` instead of pooling all assets on a date. The mean step then keeps `group` as a grouping key:
+  - `by_time=None` -> output index is `group` (one mean IC per group over the full sample).
+  - `by_time` set -> output index is `(date_window, group)` (one mean IC per time window per group).
+- When both are `True`, the workflow is: **demean by `(date, group)` -> compute IC per `(date, group)` -> average by requested time/group keys**.
+- If neither `by_time` nor `by_group` is set, returns a single full-sample mean per forward-return horizon.
+- If `group_adjust=True` or `by_group=True`, `factor_data` must include a `group` column.
 - Can aggregate by time period using a pandas time rule such as monthly or weekly windows.
-- Can aggregate by group when `by_group=True`.
 
 **Returns**
 
