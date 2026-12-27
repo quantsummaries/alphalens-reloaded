@@ -37,7 +37,21 @@ _NON_EXACT_DAY_WARNING_EMITTED = False
 _GENERIC_TIMEDELTA_WARNING = "The 'generic' unit for NumPy timedelta is deprecated"
 
 
-def _coerce_timedelta(value):
+def _coerce_timedelta(value: Any) -> pd.Timedelta:
+    """Convert user-provided timedelta-like input to ``pd.Timedelta``.
+
+    This centralizes conversion and suppresses NumPy's deprecation warning
+    for the deprecated generic timedelta unit.
+
+    Args:
+        value: Any
+            Input to convert to ``pd.Timedelta``; expected to be any scalar input accepted
+            by pandas.Timedelta(...) (i.e., a “timedelta-like” value), not a specific single type.
+            Typical valid examples are:
+            • pd.Timedelta or datetime.timedelta
+            • numpy.timedelta64
+            • duration strings like "5D" or "12h" (and similar pandas-parsable formats)
+    """
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore",
@@ -47,7 +61,7 @@ def _coerce_timedelta(value):
         return pd.Timedelta(value)
 
 
-def _coerce_timedelta_days(days: int):
+def _coerce_timedelta_days(days: int) -> pd.Timedelta:
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore",

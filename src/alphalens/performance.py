@@ -19,7 +19,7 @@ from numbers import Real
 import pandas as pd
 import numpy as np
 import warnings
-from typing import Optional, Union
+from typing import Optional, Union, Literal
 
 import empyrical as ep
 from pandas.tseries.offsets import BDay
@@ -42,8 +42,12 @@ def _reindex_to_freq(result, freq):
     return reindexed
 
 
-def factor_information_coefficient(factor_data, group_adjust=False, by_group=False,
-                                   ic_type="spearman"):
+def factor_information_coefficient(
+    factor_data: pd.DataFrame,
+    group_adjust: bool = False,
+    by_group: bool = False,
+    ic_type: str = "spearman",
+) -> pd.DataFrame:
     """
     Computes the Spearman Rank Correlation or Pearson Correlation based Information Coefficient (IC)
     between factor values and N period forward returns for each period in the factor index.
@@ -74,7 +78,9 @@ def factor_information_coefficient(factor_data, group_adjust=False, by_group=Fal
         provided forward returns; indexed by 'date' with columns like '1D', '2D', etc..
     """
 
-    def _safe_corr(x, f, method):
+    def _safe_corr(
+        x: pd.Series, f: pd.Series, method: Literal["spearman", "pearson"]
+    ) -> float:
         valid = pd.concat([x, f], axis=1).dropna()
         if len(valid) < 2:
             return np.nan
@@ -84,16 +90,19 @@ def factor_information_coefficient(factor_data, group_adjust=False, by_group=Fal
             return np.nan
         if method == "spearman":
             return stats.spearmanr(x_valid, f_valid)[0]
-        return stats.pearsonr(x_valid, f_valid)[0]
+        elif method == "pearson":
+            return stats.pearsonr(x_valid, f_valid)[0]
+        else:
+            raise ValueError(f"Invalid correlation method {method}. Use 'spearman' or 'pearson'.")
 
-    def src_ic(group):
+    def src_ic_spearman(group: pd.DataFrame) -> pd.Series:
         f = group["factor"]
         _ic = group[utils.get_forward_returns_columns(factor_data.columns)].apply(
             lambda x: _safe_corr(x, f, "spearman")
         )
         return _ic
 
-    def src_ic_pearson(group):
+    def src_ic_pearson(group: pd.DataFrame) -> pd.Series:
         f = group["factor"]
         _ic = group[utils.get_forward_returns_columns(factor_data.columns)].apply(
             lambda x: _safe_corr(x, f, "pearson")
@@ -113,7 +122,7 @@ def factor_information_coefficient(factor_data, group_adjust=False, by_group=Fal
         grouper.append("group")
 
     if ic_type == "spearman":
-        ic = factor_data.groupby(grouper, observed=True).apply(src_ic, include_groups=False)
+        ic = factor_data.groupby(grouper, observed=True).apply(src_ic_spearman, include_groups=False)
     elif ic_type == "pearson":
         ic = factor_data.groupby(grouper, observed=True).apply(src_ic_pearson, include_groups=False)
     else:
@@ -192,7 +201,12 @@ def mean_information_coefficient(
     return ic
 
 
-def factor_weights(factor_data, demeaned=True, group_adjust=False, equal_weight=False):
+def factor_weights(
+    factor_data: pd.DataFrame,
+    demeaned: bool = True,
+    group_adjust: bool = False,
+    equal_weight: bool = False,
+) -> pd.Series:
     """
     Computes asset weights by factor values and dividing by the sum of their
     absolute value (achieving gross leverage of 1). Positive factor values will
@@ -279,12 +293,12 @@ def factor_weights(factor_data, demeaned=True, group_adjust=False, equal_weight=
 
 
 def factor_returns(
-    factor_data,
-    demeaned=True,
-    group_adjust=False,
-    equal_weight=False,
-    by_asset=False,
-):
+    factor_data: pd.DataFrame,
+    demeaned: bool = True,
+    group_adjust: bool = False,
+    equal_weight: bool = False,
+    by_asset: bool = False,
+) -> pd.DataFrame:
     """
     Computes period wise returns for portfolio weighted by factor
     values.
@@ -469,7 +483,7 @@ def factor_alpha_beta(
     return alpha_beta
 
 
-def cumulative_returns(returns):
+def cumulative_returns(returns: pd.Series) -> pd.Series:
     """
     Computes cumulative returns from simple daily returns.
 
@@ -491,38 +505,38 @@ def cumulative_returns(returns):
     return ep.cum_returns(returns, starting_value=1)
 
 
-def positions(weights, period, freq=None):
+def positions(
+    weights: pd.Series,
+    period: Union[pd.Timedelta, str],
+    freq: Optional[pd.DateOffset] = None,
+) -> pd.DataFrame:
     """
-    Builds net position values time series, the portfolio percentage invested
-    in each position.
+    Build a time series of portfolio asset positions from factor weights.
 
     Parameters
     ----------
     weights: pd.Series
-        pd.Series containing factor weights, the index contains timestamps at
-        which the trades are computed and the values correspond to assets
-        weights
-        - see factor_weights for more details
+        Series of factor weights indexed by ``(date, asset)``. Each timestamp
+        contributes one allocation vector that remains active for ``period``.
+        See ``factor_weights`` for details on weight construction.
     period: pandas.Timedelta or string
-        Assets holding period (1 day, 2 mins, 3 hours etc). It can be a
-        Timedelta or a string in the format accepted by Timedelta constructor
-        ('1 days', '1D', '30m', '3h', '1D1h', etc)
+        Holding period for each allocation (for example ``'1D'``, ``'30m'``,
+        ``'3h'``, ``'1D1h'``). Accepts a ``Timedelta`` or any string accepted
+        by ``pd.Timedelta``.
     freq : pandas DateOffset, optional
-        Used to specify a particular trading calendar. If not present
-        weights.index.freq will be used. Fixed intraday frequencies use elapsed
-        holding durations; daily calendar multipliers do not scale the period.
+        Trading calendar offset used to compute allocation expiry timestamps.
+        If omitted, uses ``weights.index.freq``; if unavailable, falls back to
+        ``BDay`` and emits a warning.
 
     Returns
     -------
     pd.DataFrame
-        Assets positions series, datetime on index, assets on columns.
-        Example:
-            index                 'AAPL'         'MSFT'          cash
-            2004-01-09 10:30:00   13939.3800     -14012.9930     711.5585
-            2004-01-09 15:30:00       0.00       -16012.9930     411.5585
-            2004-01-12 10:30:00   14492.6300     -14624.8700       0.0
-            2004-01-12 15:30:00   14874.5400     -15841.2500       0.0
-            2004-01-13 10:30:00   -13853.2800    13653.6400      -43.6375
+        Portfolio positions with timestamps on the index and assets on the
+        columns. At each timestamp, all still-active allocations are summed and
+        then normalized to gross leverage 1 when nonzero. Expired allocations
+        are dropped at their expiry timestamp. Missing values are filled with 0.
+        This function returns fractional exposures only; it does not add cash
+        or convert to dollar positions.
     """
 
     weights = weights.unstack()
@@ -817,14 +831,14 @@ def factor_rank_autocorrelation(factor_data, period=1):
 
 
 def common_start_returns(
-    factor,
-    returns,
-    before,
-    after,
-    cumulative=False,
-    mean_by_date=False,
-    demean_by=None,
-):
+    factor: pd.DataFrame,
+    returns: pd.DataFrame,
+    before: int,
+    after: int,
+    cumulative: bool = False,
+    mean_by_date: bool = False,
+    demean_by: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
     """
     A date and equity pair is extracted from each index row in the factor
     dataframe and for each of these pairs a return series is built starting

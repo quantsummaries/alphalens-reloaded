@@ -48,28 +48,28 @@ Read these independent diagnostics after the data model, whenever their question
 - [Dependency-based reading roadmap](#dependency-based-reading-roadmap)
 - [Data model used by this module](#data-model-used-by-this-module)
 - [Core analysis functions](#core-analysis-functions)
-  - [factor_information_coefficient](#factor_information_coefficient)
-  - [mean_information_coefficient](#mean_information_coefficient)
+  - [`factor_information_coefficient`](#factor_information_coefficient)
+  - [`mean_information_coefficient`](#mean_information_coefficient)
 - [Portfolio weighting and return simulation](#portfolio-weighting-and-return-simulation)
-  - [factor_weights](#factor_weights)
-  - [factor_returns](#factor_returns)
-  - [factor_alpha_beta](#factor_alpha_beta)
-  - [cumulative_returns](#cumulative_returns)
-  - [positions](#positions)
+  - [`factor_weights`](#factor_weights)
+  - [`factor_returns`](#factor_returns)
+  - [`factor_alpha_beta`](#factor_alpha_beta)
+  - [`cumulative_returns`](#cumulative_returns)
+  - [`positions`](#positions)
 - [Quantile and bucket analysis](#quantile-and-bucket-analysis)
-  - [mean_return_by_quantile](#mean_return_by_quantile)
-  - [compute_mean_returns_spread](#compute_mean_returns_spread)
-  - [quantile_turnover](#quantile_turnover)
-  - [factor_rank_autocorrelation](#factor_rank_autocorrelation)
+  - [`mean_return_by_quantile`](#mean_return_by_quantile)
+  - [`compute_mean_returns_spread`](#compute_mean_returns_spread)
+  - [`quantile_turnover`](#quantile_turnover)
+  - [`factor_rank_autocorrelation`](#factor_rank_autocorrelation)
 - [Event-study helpers](#event-study-helpers)
-  - [common_start_returns](#common_start_returns)
-  - [average_cumulative_return_by_quantile](#average_cumulative_return_by_quantile)
+  - [`common_start_returns`](#common_start_returns)
+  - [`average_cumulative_return_by_quantile`](#average_cumulative_return_by_quantile)
 - [Portfolio simulation outputs](#portfolio-simulation-outputs)
-  - [factor_cumulative_returns](#factor_cumulative_returns)
-  - [factor_positions](#factor_positions)
-  - [create_pyfolio_input](#create_pyfolio_input)
+  - [`factor_cumulative_returns`](#factor_cumulative_returns)
+  - [`factor_positions`](#factor_positions)
+  - [`create_pyfolio_input`](#create_pyfolio_input)
 - [Dependencies and implementation notes](#dependencies-and-implementation-notes)
-  - [_reindex_to_freq (private helper)](#_reindex_to_freq-private-helper)
+  - [`_reindex_to_freq` (private helper)](#_reindex_to_freq-private-helper)
 - [Per-function dependency table](#per-function-dependency-table)
 - [Practical usage](#practical-usage)
 
@@ -178,7 +178,7 @@ A `Series` indexed by forward-return horizon when neither time nor group aggrega
 ## Portfolio weighting and return simulation
 
 ### `factor_weights`
-**Signature:** `factor_weights(factor_data, demeaned=True, group_adjust=False, equal_weight=False)`
+**Signature:** `factor_weights(factor_data: pd.DataFrame, demeaned: bool = True, group_adjust: bool = False, equal_weight: bool = False) -> pd.Series`
 
 Compute asset weights from factor values.
 
@@ -239,7 +239,7 @@ not demean weights again: dollar neutrality within each group comes from
 
 **Returns**
 
-A `Series` of weights indexed by `(date, asset)`.
+A `pd.Series` of weights indexed by `(date, asset)`.
 
 **Worked examples: all four weighting combinations**
 

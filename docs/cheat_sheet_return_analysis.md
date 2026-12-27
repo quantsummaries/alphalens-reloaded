@@ -35,19 +35,18 @@
 | Mean Period Wise Return Bottom Quantile (bps) | -1.121 |
 | Mean Period Wise Spread (bps, 100% gross) | 1.171 |
 
-Values transcribed from
-`~/tmp/hazeltree/baseline/ic_analysis/Equity_LS/1D/rtrn_tear_sheet_net_buy_mv_of_adv.png`.
+Values transcribed from a sample project.
 The displayed values are rounded to three decimal places. In this project,
 `1D` denotes the return from 10:00 on one trading day to 10:00 on the next.
 
 The table is assembled and displayed by `alphalens.plotting.plot_returns_table()`.
 Its numbers come from earlier calculations inside
 `alphalens.tears.create_returns_tear_sheet()`, reached through
-`full_tear_sheet_wrapper()` in [04_ic_analysis.py](../scripts/04_ic_analysis.py).
+`full_tear_sheet_wrapper()`.
 
 The first four rows describe the **aggregate, median-split equal-weight
 portfolio**. The last three describe the **highest and lowest quintiles and
-their spread**. These are separate portfolio constructions.
+their spread**, by (1.222 - (-1.121)) / 2 = 1.171. These are separate portfolio constructions.
 
 [Back to TOC](#table-of-contents)
 
@@ -66,7 +65,7 @@ portfolio_returns = performance.factor_returns(
 
 | Argument | Meaning and effect |
 | --- | --- |
-| `factor_data=clean_data` | Cleaned observations indexed by `(date, asset)`, containing `factor`—here, `net_buy_mv_of_adv`—the stock's `1D` residual return, and its quantile label. Determines which stocks and dates enter the analysis. |
+| `factor_data=clean_data` | Cleaned observations indexed by `(date, asset)`, containing `factor`, the stock's `1D` residual return, and its quantile label. Determines which stocks and dates enter the analysis. |
 | `demeaned=True` | Requests long/short weight construction. Together with `equal_weight=True`, splits stocks above and below each date's cross-sectional median factor value. Stocks exactly at the median receive zero weight. |
 | `group_adjust=False` | Constructs weights across the whole cleaned cross-section, without separate group allocations. |
 | `equal_weight=True` | Assigns equal weights within each populated leg. When both legs are populated, long weights total +0.5 and short weights total -0.5, for 100% gross exposure. |
@@ -158,7 +157,7 @@ rtrns_tbl = plotting.plot_returns_table(
 | `tables_as_figures=True` | Renders a graphical table. Does not change the calculated values. With `False`, the function displays a text table instead and still returns the table data. |
 | `ax` | Selects where the table appears in the tear-sheet figure. Does not change its values. `gf.next_row()` allocates the next row of the figure layout. |
 
-For `net_buy_mv_of_adv`, stage 04 passes `quantiles=5, bins=None`, requesting
+`quantiles=5, bins=None` request
 five approximately equal-count buckets on each date. Within each bucket,
 stocks contribute equally to the bucket's average return. Because
 `long_short=True`, the universe-average stock return is subtracted first:
@@ -192,8 +191,6 @@ sample differ from either bucket's individual mean-return sample.
 ## 2. Mean Period Wise Return By Factor Quantile
 
 ![Mean Period Wise Return By Factor Quantile for net_buy_mv_of_adv, Equity LS, 1D returns][plot-mean-period-wise-return]
-
-*Equity LS, net_buy_mv_of_adv, 1D. Reproduced from the baseline analysis data using the tear sheet's Alphalens calculation.*
 
 [Back to TOC](#table-of-contents)
 
