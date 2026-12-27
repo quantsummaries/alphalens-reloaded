@@ -684,6 +684,15 @@ def create_turnover_tear_sheet(
             for p in turnover_periods
         }
 
+        if len(turnover_periods) == 0:
+            summaries = plotting.plot_turnover_table(
+                pd.DataFrame(),
+                quantile_turnover,
+                tables_as_figures=tables_as_figures,
+                period_labels=period_labels,
+            )
+            return summaries
+
         autocorrelation = pd.concat(
             [
                 perf.factor_rank_autocorrelation(factor_data, period)

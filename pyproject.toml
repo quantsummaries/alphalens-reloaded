@@ -60,9 +60,11 @@ pyfolio = [
     "pyfolio-reloaded>=0.9.9",
 ]
 test = [
-    "tox >=2.3.1",
-    "coverage >=4.0.3",
-    "coveralls ==3.0.1",
+    "tox >=4.4.0",
+    "coverage >=4.0.3; python_version < '3.15'",
+    "coverage >=7.16.2; python_version >= '3.15'",
+    "coveralls ==3.0.1; python_version < '3.15'",
+    "coveralls ==4.1.0; python_version >= '3.15'",
     "pytest >=6.2",
     'pytest-xdist >=2.5.0',
     "pytest-cov >=2.12",
@@ -151,7 +153,7 @@ envlist =
 
 isolated_build = True
 skip_missing_interpreters = True
-minversion = 3.23.0
+minversion = 4.4.0
 
 [gh-actions]
 python =
@@ -167,6 +169,7 @@ setenv =
 
 changedir = tmp
 extras = test
+constrain_package_deps = true
 deps =
     pandas30: pandas>=3.0.6,<3.1
     numpy25: numpy>=2.5.4,<2.6

@@ -209,8 +209,9 @@ def factor_weights(
 ) -> pd.Series:
     """
     Computes asset weights by factor values and dividing by the sum of their
-    absolute value (achieving gross leverage of 1). Positive factor values will
-    result in positive weights and negative values in negative weights.
+    absolute value (achieving gross leverage of 1 when positions are available).
+    Positive factor values produce positive weights and negative values produce
+    negative weights, after any requested centering.
 
     Parameters
     ----------
@@ -228,14 +229,17 @@ def factor_weights(
         value), suitable for a dollar neutral long-short portfolio. Defaults to True.
     group_adjust : bool
         Should this computation happen on a group neutral portfolio? If True,
-        compute group neutral weights: each group will weight the same and
+        compute group neutral weights: each active group will weight the same and
         if 'demeaned' is enabled the factor values demeaning will occur on the
         group level.
     equal_weight : bool, optional
-        if True the assets will be equal-weighted instead of factor-weighted
-        If demeaned is True then the factor universe will be split in two
-        equal sized groups, top assets with positive weights and bottom assets
-        with negative weights
+        If True the assets will be equal-weighted instead of factor-weighted.
+        If demeaned is True, assets above the median receive positive weights
+        and assets below the median receive negative weights, with equal total
+        weight on each side. Assets equal to the median receive zero weight.
+        If either side is empty, all weights for that date (or date/group when
+        group_adjust is True) are zero. Active groups then share the gross
+        exposure equally; inactive groups remain at zero.
 
     Returns
     -------
@@ -259,10 +263,10 @@ def factor_weights(
 
             if _demeaned:
                 # positive weights must equal negative weights
-                if negative_mask.any():
-                    group[negative_mask] /= negative_mask.sum()
-                if positive_mask.any():
-                    group[positive_mask] /= positive_mask.sum()
+                if not negative_mask.any() or not positive_mask.any():
+                    return group * 0.0
+                group[negative_mask] /= negative_mask.sum()
+                group[positive_mask] /= positive_mask.sum()
 
         elif _demeaned:
             # A constant decimal can leave a nonzero rounding residual after

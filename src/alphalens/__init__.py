@@ -1,4 +1,3 @@
-from . import extra
 from . import performance
 from . import plotting
 from . import tears
@@ -13,4 +12,4 @@ except ImportError:
     version_tuple = (0, 0, "unknown version")
 
 
-__all__ = ["extra", "performance", "plotting", "tears", "utils", "wrapper"]
+__all__ = ["performance", "plotting", "tears", "utils", "wrapper"]

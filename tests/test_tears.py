@@ -21,7 +21,8 @@ from unittest import TestCase
 from unittest.mock import patch, Mock
 from parameterized import parameterized
 from numpy import nan
-from pandas import DataFrame, date_range, Timedelta, concat
+from numpy.testing import assert_allclose
+from pandas import DataFrame, MultiIndex, Series, date_range, Timedelta, concat
 
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -36,7 +37,11 @@ from alphalens.tears import (  # noqa: E402
     create_event_study_tear_sheet,
 )  # noqa: E402
 
-from alphalens.utils import get_clean_factor_and_forward_returns  # noqa: E402
+from alphalens.utils import (  # noqa: E402
+    get_clean_factor,
+    get_clean_factor_and_forward_returns,
+)
+from alphalens.plotting import plot_turnover_table  # noqa: E402
 
 
 @patch("matplotlib.pyplot.show", Mock())
@@ -269,6 +274,7 @@ class TearsTestCase(TestCase):
             (4, (1, 2, 3, 7), None, None),
             (2, (2, 3, 6), ["1D", "2D"], 20),
             (4, (1, 2, 3, 7), ["1D"], None),
+            (2, (1, 2), [], None),
         ]
     )
     def test_create_turnover_tear_sheet(
@@ -287,6 +293,29 @@ class TearsTestCase(TestCase):
 
         create_turnover_tear_sheet(factor_data, turnover_periods)
 
+    @parameterized.expand([(None,), (["1D", "2D"],)])
+    def test_daily_turnover_retains_nonempty_horizons(self, turnover_periods):
+        dates = self.factor.index.get_level_values("date").unique()[:6]
+        factor_data = get_clean_factor_and_forward_returns(
+            self.factor.loc[dates],
+            self.prices,
+            quantiles=2,
+            periods=(1, 2),
+            filter_zscore=None,
+        )
+        with patch(
+            "alphalens.plotting.plot_turnover_table", wraps=plot_turnover_table
+        ) as table:
+            create_turnover_tear_sheet(factor_data, turnover_periods)
+
+        turnover, autocorrelation = plot_turnover_table(
+            *table.call_args.args, return_df=True
+        )
+        self.assertEqual(list(turnover.columns), ["1D", "2D"])
+        self.assertEqual(list(autocorrelation.columns), ["1D", "2D"])
+        assert_allclose(turnover, 0)
+        assert_allclose(autocorrelation, 1)
+
     @parameterized.expand([(2, (1, 5, 10), None), (3, (1, 2, 3, 7), 20)])
     def test_create_summary_tear_sheet(self, quantiles, periods, filter_zscore):
         """
@@ -302,6 +331,47 @@ class TearsTestCase(TestCase):
 
         create_summary_tear_sheet(factor_data, long_short=True, group_neutral=False)
         create_summary_tear_sheet(factor_data, long_short=False, group_neutral=False)
+
+    @parameterized.expand(
+        [
+            (True, True, [-0.4, 0.4]),
+            (True, False, [-0.4, 0.4]),
+            (False, True, [0.6, 1.0]),
+            (False, False, [0.6, 1.0]),
+        ]
+    )
+    def test_summary_information_coefficient(self, group_neutral, long_short, expected):
+        dates = date_range("2026-01-05", periods=4, freq="B")
+        assets = ["A", "B", "C", "D"]
+        index = MultiIndex.from_product([dates, assets], names=["date", "asset"])
+        factor = Series([1.0, 2.0, 3.0, 4.0] * len(dates), index=index)
+        returns = DataFrame(
+            {
+                "1D": [0.02, 0.01, 0.15, 0.11] * len(dates),
+                "2D": [0.01, 0.02, 0.11, 0.15] * len(dates),
+            },
+            index=index,
+        )
+        factor_data = get_clean_factor(
+            factor, returns, groupby={"A": "X", "B": "X", "C": "Y", "D": "Y"},
+            quantiles=2,
+        )
+
+        for tear_sheet, options in (
+            (create_summary_tear_sheet, {"long_short": long_short}),
+            (create_information_tear_sheet, {}),
+        ):
+            with patch("alphalens.utils.display") as display:
+                tear_sheet(factor_data, group_neutral=group_neutral, **options)
+            tables = [
+                call.args[0]
+                for call in display.call_args_list
+                if "IC Mean" in call.args[0].index
+            ]
+            self.assertEqual(len(tables), 1)
+            # Raw return ranks are (2, 1, 4, 3) and (1, 2, 3, 4).
+            # Subtracting each group's mean gives (3, 2, 4, 1) and (2, 3, 1, 4).
+            assert_allclose(tables[0].loc["IC Mean", ["1D", "2D"]], expected)
 
     @parameterized.expand(
         [
