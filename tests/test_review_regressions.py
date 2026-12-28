@@ -216,8 +216,8 @@ def test_undefined_ic_horizon_does_not_remove_valid_horizon(saved, tmp_path):
         data, tables_as_figures=False,
         tear_sheet_filepath=str(tmp_path / "ic.pdf") if saved else None,
     )
-    assert result["ic_spearman"].loc["IC Mean (spearman)", "1D"] == pytest.approx(expected)
-    assert result["ic_spearman"]["5D"].isna().all()
+    assert result["ic_spearman"].loc["1D", "IC Mean (spearman)"] == pytest.approx(expected)
+    assert result["ic_spearman"].loc["5D"].isna().all()
 
 
 def test_summary_forwards_group_neutrality_to_ic():

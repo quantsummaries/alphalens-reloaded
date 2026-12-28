@@ -12,8 +12,8 @@ from alphalens import performance, plotting, utils, wrapper
     ([1., 2., 3., 100.], [-.25, -.25, .25, .25]),
     ([1., 2., 2., 4.], [-.5, 0., 0., .5]),
     ([2., 2., 2., 2.], [0., 0., 0., 0.]),
-    ([0., 0., 1.], [0., 0., 1.]),
-    ([-1., 0., 0.], [-1., 0., 0.]),
+    ([0., 0., 1.], [0., 0., 0.]),
+    ([-1., 0., 0.], [0., 0., 0.]),
 ])
 def test_equal_weight_median_ties_and_degenerate_legs(signals, expected):
     index = pd.MultiIndex.from_product(

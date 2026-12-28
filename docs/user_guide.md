@@ -1,6 +1,7 @@
 # Alphalens Reloaded User Guide
 
 This guide covers the essentials of the core analysis modules in `src/alphalens/*.py` and how they fit together in a typical factor-research workflow.
+Code repository: https://github.com/quantsummaries/alphalens-reloaded
 
 ## Table of contents
 

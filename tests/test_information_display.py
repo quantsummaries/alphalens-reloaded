@@ -94,8 +94,8 @@ def test_information_wrapper_returns_data_with_independent_display(
         for ic_type in ["spearman", "pearson"]:
             summary = result[f"ic_{ic_type}"]
             assert isinstance(summary, pd.DataFrame)
-            assert list(summary.columns) == ["1D"]
-            assert f"IC Mean ({ic_type})" in summary.index
+            assert list(summary.index) == ["1D"]
+            assert f"IC Mean ({ic_type})" in summary.columns
         figures = set(plt.get_fignums()) - existing_figures
         assert len(figures) == (2 if tables_as_figures else 0)
         for number in figures:
@@ -113,9 +113,9 @@ def test_information_wrapper_supports_custom_lag(information_data, tmp_path, sav
         )
     for ic_type in ["spearman", "pearson"]:
         summary = result[f"ic_{ic_type}"]
-        assert "lag3_autocorr" in summary.index
-        assert "lag1_autocorr" not in summary.index
-        assert "lag5_autocorr" not in summary.index
+        assert "lag3_autocorr" in summary.columns
+        assert "lag1_autocorr" not in summary.columns
+        assert "lag5_autocorr" not in summary.columns
     if saved:
         assert (tmp_path / "custom_lag.png").is_file()
 

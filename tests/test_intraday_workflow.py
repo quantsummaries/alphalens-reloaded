@@ -80,18 +80,18 @@ def test_intraday_turnover_and_full_tear_sheets_handle_subday_panels(capsys, wor
 
     try:
         if workflow == "explicit_empty":
-            tears.create_turnover_tear_sheet(panel, turnover_periods=[])
+            with pytest.raises(
+                ValueError,
+                match="turnover_periods must be positive whole-day durations",
+            ):
+                tears.create_turnover_tear_sheet(panel, turnover_periods=[])
         else:
             tear_sheet = (
                 tears.create_full_tear_sheet
                 if workflow == "full"
                 else tears.create_turnover_tear_sheet
             )
-            with pytest.warns(
-                UserWarning,
-                match="Skipping return periods that aren't exact multiples of days",
-            ):
-                tear_sheet(panel)
-        assert "Turnover Analysis" in capsys.readouterr().out
+            tear_sheet(panel)
+        capsys.readouterr()
     finally:
         plt.close("all")

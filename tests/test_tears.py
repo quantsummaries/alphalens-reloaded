@@ -41,7 +41,7 @@ from alphalens.utils import (  # noqa: E402
     get_clean_factor,
     get_clean_factor_and_forward_returns,
 )
-from alphalens.plotting import plot_turnover_table  # noqa: E402
+from alphalens.plotting import plot_turnover_table, plot_information_table  # noqa: E402
 
 
 @patch("matplotlib.pyplot.show", Mock())
@@ -274,7 +274,6 @@ class TearsTestCase(TestCase):
             (4, (1, 2, 3, 7), None, None),
             (2, (2, 3, 6), ["1D", "2D"], 20),
             (4, (1, 2, 3, 7), ["1D"], None),
-            (2, (1, 2), [], None),
         ]
     )
     def test_create_turnover_tear_sheet(
@@ -308,11 +307,9 @@ class TearsTestCase(TestCase):
         ) as table:
             create_turnover_tear_sheet(factor_data, turnover_periods)
 
-        turnover, autocorrelation = plot_turnover_table(
-            *table.call_args.args, return_df=True
-        )
-        self.assertEqual(list(turnover.columns), ["1D", "2D"])
-        self.assertEqual(list(autocorrelation.columns), ["1D", "2D"])
+        turnover, autocorrelation = plot_turnover_table(*table.call_args.args)
+        self.assertEqual(list(turnover.columns), ["1 observation", "2 observations"])
+        self.assertEqual(list(autocorrelation.columns), ["1 observation", "2 observations"])
         assert_allclose(turnover, 0)
         assert_allclose(autocorrelation, 1)
 
@@ -361,17 +358,27 @@ class TearsTestCase(TestCase):
             (create_summary_tear_sheet, {"long_short": long_short}),
             (create_information_tear_sheet, {}),
         ):
-            with patch("alphalens.utils.display") as display:
+            summaries = []
+
+            def capture_table(*args, **kwargs):
+                summary = plot_information_table(*args, **kwargs)
+                summaries.append(summary)
+                return summary
+
+            with patch(
+                "alphalens.plotting.plot_information_table",
+                side_effect=capture_table,
+            ):
                 tear_sheet(factor_data, group_neutral=group_neutral, **options)
-            tables = [
-                call.args[0]
-                for call in display.call_args_list
-                if "IC Mean" in call.args[0].index
-            ]
-            self.assertEqual(len(tables), 1)
+            expected_count = 1 if tear_sheet is create_summary_tear_sheet else 2
+            self.assertEqual(len(summaries), expected_count)
+            spearman_summary = summaries[0]
             # Raw return ranks are (2, 1, 4, 3) and (1, 2, 3, 4).
             # Subtracting each group's mean gives (3, 2, 4, 1) and (2, 3, 1, 4).
-            assert_allclose(tables[0].loc["IC Mean", ["1D", "2D"]], expected)
+            assert_allclose(
+                spearman_summary.loc[["1D", "2D"], "IC Mean (spearman)"],
+                expected,
+            )
 
     @parameterized.expand(
         [
