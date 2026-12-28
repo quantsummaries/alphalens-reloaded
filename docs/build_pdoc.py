@@ -26,6 +26,8 @@ import os
 import subprocess
 import sys
 
+# to run: uv run python docs/build_pdoc.py -o docs/pdoc/
+
 PACKAGE = "alphalens"
 # Path to the package source root, relative to this script.
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", PACKAGE)

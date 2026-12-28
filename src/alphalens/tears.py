@@ -16,6 +16,8 @@
 import warnings
 import io
 from numbers import Integral
+from collections.abc import Mapping, Sequence
+from typing import Dict, Optional, Tuple, Union
 import matplotlib.gridspec as gridspec
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
@@ -106,12 +108,16 @@ def _resolve_turnover_lags(factor_data, turnover_lags=None, turnover_periods=Non
 
 @plotting.customize
 def create_summary_tear_sheet(
-    factor_data, long_short=True, group_neutral=False, tables_as_figures=True,
-    periods_per_year=None, turnover_lags=None,
-):
+    factor_data: pd.DataFrame,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    tables_as_figures: bool = True,
+    periods_per_year: Optional[Union[float, Mapping[str, float]]] = None,
+    turnover_lags: Optional[Sequence[int]] = None,
+) -> None:
     """
-    Creates a small summary tear sheet with returns, information, and turnover
-    analysis.
+    Create a compact tear sheet with returns, information, and turnover
+    diagnostics.
 
     Parameters
     ----------
@@ -127,12 +133,25 @@ def create_summary_tear_sheet(
     group_neutral : bool
         Should this computation happen on a group neutral portfolio? if so,
         returns demeaning will occur on the group level.
+    tables_as_figures : bool, optional
+        If True, render summary tables as matplotlib figures; otherwise print
+        them via display/table output where supported.
     periods_per_year : float or mapping[str, float], optional
         Annualization override for alpha; see performance.factor_alpha_beta.
         None preserves duration-based annualization. Other statistics are unchanged.
     turnover_lags : sequence[int], optional
-        Positive observation lags. Defaults to positive whole-day horizon counts,
-        or [1] when no such horizons exist, including intraday-only inputs.
+        Positive observation lags used for turnover and rank-autocorrelation
+        diagnostics. If omitted, lags are inferred from exact day-multiple
+        forward-return columns; falls back to [1] when none are available
+        (for example, intraday-only inputs).
+
+    Notes
+    -----
+    - Uses ``long_short``/``group_neutral`` in returns analytics via
+      ``mean_return_by_quantile`` and ``factor_alpha_beta``.
+    - Uses ``group_neutral`` in information analytics via
+      ``factor_information_coefficient(group_adjust=...)``.
+    - Renders plots/tables and returns ``None``.
     """
 
     periods = _resolve_turnover_lags(factor_data, turnover_lags=turnover_lags)
@@ -228,9 +247,15 @@ def create_summary_tear_sheet(
 
 @plotting.customize
 def create_returns_tear_sheet(
-    factor_data, long_short=True, group_neutral=False, by_group=False, tables_as_figures=True, save_file=None,
-    periods_per_year=None, equal_weight=False,
-):
+    factor_data: pd.DataFrame,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    by_group: bool = False,
+    tables_as_figures: bool = True,
+    save_file: Optional[str] = None,
+    periods_per_year: Optional[Union[float, Mapping[str, float]]] = None,
+    equal_weight: bool = False,
+) -> pd.DataFrame:
     """
     Creates a tear sheet for returns analysis of a factor.
 
@@ -476,13 +501,13 @@ def create_returns_tear_sheet(
 
 @plotting.customize
 def create_information_tear_sheet(
-    factor_data,
-    group_neutral=False,
-    by_group=False,
-    tables_as_figures=True,
-    save_file=None,
-    lag=5,
-):
+    factor_data: pd.DataFrame,
+    group_neutral: bool = False,
+    by_group: bool = False,
+    tables_as_figures: bool = True,
+    save_file: Optional[str] = None,
+    lag: int = 6,
+) -> Dict[str, pd.DataFrame]:
     """
     Creates a tear sheet for information analysis of a factor.
 
@@ -629,8 +654,13 @@ def create_information_tear_sheet(
 
 @plotting.customize
 def create_turnover_tear_sheet(
-        factor_data, turnover_periods=None, tables_as_figures=True, save_file=None,
-        turnover_period_labels=None, turnover_lags=None):
+        factor_data: pd.DataFrame,
+        turnover_periods: Optional[Sequence[str]] = None,
+        tables_as_figures: bool = True,
+        save_file: Optional[str] = None,
+        turnover_period_labels: Optional[Mapping[int, str]] = None,
+        turnover_lags: Optional[Sequence[int]] = None,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Creates a tear sheet for analyzing the turnover properties of a factor.
 
@@ -761,9 +791,14 @@ def create_turnover_tear_sheet(
 
 @plotting.customize
 def create_full_tear_sheet(
-    factor_data, long_short=True, group_neutral=False, by_group=False, tables_as_figures=True,
-    periods_per_year=None, turnover_lags=None,
-):
+    factor_data: pd.DataFrame,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    by_group: bool = False,
+    tables_as_figures: bool = True,
+    periods_per_year: Optional[Union[float, Mapping[str, float]]] = None,
+    turnover_lags: Optional[Sequence[int]] = None,
+) -> None:
     """
     Creates a full tear sheet for analysis and evaluating single
     return predicting (alpha) factor.
@@ -814,14 +849,14 @@ def create_full_tear_sheet(
 
 @plotting.customize
 def create_event_returns_tear_sheet(
-    factor_data,
-    returns,
-    avgretplot=(5, 15),
-    long_short=True,
-    group_neutral=False,
-    std_bar=True,
-    by_group=False,
-):
+    factor_data: pd.DataFrame,
+    returns: pd.DataFrame,
+    avgretplot: Tuple[int, int] = (5, 15),
+    long_short: bool = True,
+    group_neutral: bool = False,
+    std_bar: bool = True,
+    by_group: bool = False,
+) -> None:
     """
     Creates a tear sheet to view the average cumulative returns for a
     factor within a window (pre and post event).
@@ -920,8 +955,12 @@ def create_event_returns_tear_sheet(
 
 @plotting.customize
 def create_event_study_tear_sheet(
-    factor_data, returns, avgretplot=(5, 15), rate_of_ret=True, n_bars=50
-):
+    factor_data: pd.DataFrame,
+    returns: Optional[pd.DataFrame],
+    avgretplot: Optional[Tuple[int, int]] = (5, 15),
+    rate_of_ret: bool = True,
+    n_bars: int = 50,
+) -> None:
     """
     Creates an event study tear sheet for analysis of a specific event.
 

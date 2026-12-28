@@ -18,7 +18,7 @@ import numpy as np
 import re
 import statsmodels.api as sm
 import warnings
-from typing import Optional, Sequence, Union, cast, Any
+from typing import Callable, Optional, Sequence, Union, cast, Any
 
 from IPython.display import display
 from pandas.tseries.offsets import (
@@ -79,7 +79,7 @@ class MaxLossExceededError(Exception):
     pass
 
 
-def rethrow(exception, additional_message):
+def rethrow(exception: BaseException, additional_message: str) -> None:
     """
     Re-raise the last exception that was active in the current scope
     without losing the stacktrace but adding an additional message.
@@ -94,7 +94,7 @@ def rethrow(exception, additional_message):
     raise e
 
 
-def non_unique_bin_edges_error(func):
+def non_unique_bin_edges_error(func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Give user a more informative error in case it is not possible
     to properly calculate quantiles on the input dataframe (factor)
@@ -119,7 +119,7 @@ def non_unique_bin_edges_error(func):
 
 """
 
-    def dec(*args, **kwargs):
+    def dec(*args: Any, **kwargs: Any) -> Any:
         try:
             return func(*args, **kwargs)
         except ValueError as e:
@@ -230,7 +230,9 @@ def quantize_factor(
     return cast(pd.Series, factor_quantile.dropna())
 
 
-def infer_trading_calendar(factor_idx, prices_idx):
+def infer_trading_calendar(
+    factor_idx: pd.DatetimeIndex, prices_idx: pd.DatetimeIndex
+) -> CustomBusinessDay:
     """
     Infer the trading calendar from factor and price information.
 
@@ -429,7 +431,7 @@ def compute_forward_returns(
     return df
 
 
-def backshift_returns_series(series, N):
+def backshift_returns_series(series: pd.Series, N: int) -> pd.Series:
     """Shift a multi-indexed series backwards by N observations in
     the first level.
 
@@ -505,7 +507,9 @@ def demean_forward_returns(
     return factor_data
 
 
-def print_table(table, name=None, fmt=None):
+def print_table(
+    table: Union[pd.Series, pd.DataFrame], name: Optional[str] = None, fmt: Optional[str] = None
+) -> None:
     """
     Pretty print a pandas DataFrame.
 
@@ -931,7 +935,9 @@ def get_clean_factor_and_forward_returns(
     return factor_data
 
 
-def rate_of_return(period_ret, base_period):
+def rate_of_return(
+    period_ret: Union[pd.Series, pd.DataFrame], base_period: Union[pd.Timedelta, str]
+) -> Union[pd.Series, pd.DataFrame]:
     """
     Convert returns to 'one_period_len' rate of returns: that is the value the
     returns would have every 'one_period_len' if they had grown at a steady
@@ -960,7 +966,9 @@ def rate_of_return(period_ret, base_period):
     return period_ret.add(1).pow(conversion_factor).sub(1)
 
 
-def std_conversion(period_std, base_period):
+def std_conversion(
+    period_std: Union[pd.Series, pd.DataFrame], base_period: Union[pd.Timedelta, str]
+) -> Union[pd.Series, pd.DataFrame]:
     """
     one_period_len standard deviation (or standard error) approximation
 
@@ -1039,7 +1047,7 @@ def get_forward_returns_columns(
     return columns[valid_columns]
 
 
-def timedelta_to_string(timedelta):
+def timedelta_to_string(timedelta: pd.Timedelta) -> str:
     """
     Utility that converts a pandas.Timedelta to a string representation
     compatible with pandas.Timedelta constructor format
@@ -1072,7 +1080,7 @@ def timedelta_to_string(timedelta):
     return format
 
 
-def timedelta_strings_to_integers(sequence):
+def timedelta_strings_to_integers(sequence: Sequence[Any]) -> list[int]:
     """
     Converts pandas string representations of timedeltas into integers of days.
 
@@ -1089,7 +1097,9 @@ def timedelta_strings_to_integers(sequence):
     return [_coerce_timedelta(str(x)).days for x in sequence]
 
 
-def add_custom_calendar_timedelta(input, timedelta, freq):
+def add_custom_calendar_timedelta(
+    input: Union[pd.DatetimeIndex, pd.Timestamp], timedelta: pd.Timedelta, freq: BaseOffset
+) -> Union[pd.DatetimeIndex, pd.Timestamp]:
     """
     Add timedelta to 'input' taking into consideration custom frequency, which
     is used to deal with custom calendars, such as a trading calendar
@@ -1123,12 +1133,14 @@ def add_custom_calendar_timedelta(input, timedelta, freq):
         return input + freq.base * days + offset
 
 
-def make_naive_ts(t):
+def make_naive_ts(t: pd.Timestamp) -> pd.Timestamp:
     """Remove timezone metadata while preserving the local clock and date."""
     return t.tz_localize(None)
 
 
-def diff_custom_calendar_timedeltas(start, end, freq):
+def diff_custom_calendar_timedeltas(
+    start: pd.Timestamp, end: pd.Timestamp, freq: BaseOffset
+) -> pd.Timedelta:
     """
     Compute the difference between two pd.Timedelta taking into consideration
     custom frequency, which is used to deal with custom calendars, such as a

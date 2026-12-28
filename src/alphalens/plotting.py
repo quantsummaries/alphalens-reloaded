@@ -18,10 +18,12 @@ import pandas as pd
 import warnings
 from scipy import stats
 import statsmodels.api as sm
+from typing import Any, Callable, Mapping, Optional, Union
 
 import seaborn as sns
 import matplotlib.pyplot as plt
 from matplotlib import MatplotlibDeprecationWarning
+from matplotlib.axes import Axes
 from matplotlib.ticker import ScalarFormatter
 
 from functools import wraps
@@ -32,13 +34,13 @@ from . import performance as perf
 DECIMAL_TO_BPS = 10000
 
 
-def customize(func):
+def customize(func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator to set plotting context and axes style during function call.
     """
 
     @wraps(func)
-    def call_w_context(*args, **kwargs):
+    def call_w_context(*args: Any, **kwargs: Any) -> Any:
         set_context = kwargs.pop("set_context", True)
         if set_context:
             color_palette = sns.color_palette("colorblind")
@@ -64,7 +66,9 @@ def customize(func):
     return call_w_context
 
 
-def plotting_context(context="notebook", font_scale=1.5, rc=None):
+def plotting_context(
+    context: str = "notebook", font_scale: float = 1.5, rc: Optional[dict[str, Any]] = None
+) -> Any:
     """
     Create alphalens default plotting style context.
 
@@ -108,7 +112,7 @@ def plotting_context(context="notebook", font_scale=1.5, rc=None):
     return sns.plotting_context(context=context, font_scale=font_scale, rc=rc)
 
 
-def axes_style(style="darkgrid", rc=None):
+def axes_style(style: str = "darkgrid", rc: Optional[dict[str, Any]] = None) -> Any:
     """Create alphalens default axes style context.
 
     Under the hood, calls and returns seaborn.axes_style() with
@@ -147,7 +151,7 @@ def axes_style(style="darkgrid", rc=None):
     return sns.axes_style(style=style, rc=rc)
 
 
-def _plot_summary_table(summary, title, ax=None):
+def _plot_summary_table(summary: pd.DataFrame, title: str, ax: Optional[Axes] = None) -> Axes:
     """Render a summary table on a supplied axis or a new figure."""
     if ax is None:
         _, ax = plt.subplots(
@@ -169,8 +173,12 @@ def _plot_summary_table(summary, title, ax=None):
 
 
 def plot_returns_table(
-    alpha_beta, mean_ret_quantile, mean_ret_spread_quantile, tables_as_figures=True, ax=None
-):
+    alpha_beta: pd.DataFrame,
+    mean_ret_quantile: pd.Series,
+    mean_ret_spread_quantile: pd.Series,
+    tables_as_figures: bool = True,
+    ax: Optional[Axes] = None,
+) -> pd.DataFrame:
     returns_table = pd.DataFrame()
     returns_table = pd.concat([returns_table, alpha_beta])
     returns_table.loc["Mean Period Wise Return Top Quantile (bps)"] = (
@@ -192,14 +200,17 @@ def plot_returns_table(
     return returns_table
 
 
-def _observation_label(period):
+def _observation_label(period: int) -> str:
     return f"{period} observation" if period == 1 else f"{period} observations"
 
 
 def plot_turnover_table(
-        autocorrelation_data, quantile_turnover, tables_as_figures=True, ax=None,
-        period_labels=None,
-):
+    autocorrelation_data: Mapping[int, pd.Series],
+    quantile_turnover: Mapping[int, pd.DataFrame],
+    tables_as_figures: bool = True,
+    ax: Optional[Axes] = None,
+    period_labels: Optional[Mapping[int, str]] = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Display turnover tables; period_labels maps observation lags to display text.
 
     Labels affect presentation only. Omitted labels use observation counts.
@@ -246,8 +257,12 @@ def plot_turnover_table(
 
 
 def plot_information_table(
-    ic_data, return_df=False, tables_as_figures=True, ic_type="spearman", lag=5
-):
+    ic_data: pd.DataFrame,
+    return_df: bool = False,
+    tables_as_figures: bool = True,
+    ic_type: str = "spearman",
+    lag: int = 5,
+) -> pd.DataFrame:
     """Display IC statistics and diagnostics; always return the DataFrame.
 
     lag is the observation lag count for Ljung-Box diagnostics and Newey-West
@@ -274,7 +289,7 @@ def plot_information_table(
                 axis.set_title(f"Information Analysis Summary ({ic_type}), group={group}")
         return pd.concat(summaries, names=["group", "horizon"])
 
-    def _safe_ttest_1samp(series):
+    def _safe_ttest_1samp(series: pd.Series) -> tuple[float, float]:
         clean = series.dropna()
         if clean.size < 2 or np.isclose(clean.std(ddof=0), 0.0):
             return np.nan, np.nan
@@ -283,7 +298,7 @@ def plot_information_table(
             t_stat, p_value = stats.ttest_1samp(clean.values, 0)
         return t_stat, p_value
 
-    def _safe_moment(series, moment_fn):
+    def _safe_moment(series: pd.Series, moment_fn: Callable[[Any], float]) -> float:
         clean = series.dropna()
         if clean.size < 3 or np.isclose(clean.std(ddof=0), 0.0):
             return np.nan
@@ -343,7 +358,9 @@ def plot_information_table(
 
     return ic_summary_table
 
-def plot_quantile_statistics_table(factor_data, return_df=False):
+def plot_quantile_statistics_table(
+    factor_data: pd.DataFrame, return_df: bool = False
+) -> Optional[pd.DataFrame]:
     quantile_stats = factor_data.groupby("factor_quantile")["factor"].agg(
         ["min", "max", "mean", "std", "count"]
     )
@@ -359,7 +376,7 @@ def plot_quantile_statistics_table(factor_data, return_df=False):
         utils.print_table(quantile_stats)
 
 
-def plot_ic_ts(ic, ax=None, ic_type="spearman"):
+def plot_ic_ts(ic: pd.DataFrame, ax: Any = None, ic_type: str = "spearman") -> Any:
     """
     Plots Information Coefficient and IC moving
     average for a given factor.
@@ -424,7 +441,12 @@ def plot_ic_ts(ic, ax=None, ic_type="spearman"):
     return ax
 
 
-def plot_ic_hist(ic, ax=None, plot_kws=None, ic_type="spearman"):
+def plot_ic_hist(
+    ic: pd.DataFrame,
+    ax: Any = None,
+    plot_kws: Optional[dict[str, Any]] = None,
+    ic_type: str = "spearman",
+) -> Any:
     """
     Plots Information Coefficient histogram for a given factor.
 
@@ -498,7 +520,9 @@ def plot_ic_hist(ic, ax=None, plot_kws=None, ic_type="spearman"):
     return ax
 
 
-def plot_ic_qq(ic, theoretical_dist=stats.norm, ax=None, ic_type="spearman"):
+def plot_ic_qq(
+    ic: pd.DataFrame, theoretical_dist: Any = stats.norm, ax: Any = None, ic_type: str = "spearman"
+) -> Any:
     """
     Plots Information Coefficient "Q-Q" plot relative to
     a theoretical distribution.
@@ -564,8 +588,11 @@ def plot_ic_qq(ic, theoretical_dist=stats.norm, ax=None, ic_type="spearman"):
 
 
 def plot_quantile_returns_bar(
-    mean_ret_by_q, by_group=False, ylim_percentiles=None, ax=None
-):
+    mean_ret_by_q: pd.DataFrame,
+    by_group: bool = False,
+    ylim_percentiles: Optional[tuple[int, int]] = None,
+    ax: Any = None,
+) -> Any:
     """
     Plots mean period wise returns for factor quantiles.
 
@@ -643,7 +670,9 @@ def plot_quantile_returns_bar(
         return ax
 
 
-def plot_quantile_returns_violin(return_by_q, ylim_percentiles=None, ax=None):
+def plot_quantile_returns_violin(
+    return_by_q: pd.DataFrame, ylim_percentiles: Optional[tuple[int, int]] = None, ax: Any = None
+) -> Any:
     """
     Plots a violin box plot of period wise returns for factor quantiles.
 
@@ -711,8 +740,11 @@ def plot_quantile_returns_violin(return_by_q, ylim_percentiles=None, ax=None):
 
 
 def plot_mean_quantile_returns_spread_time_series(
-    mean_returns_spread, std_err=None, bandwidth=1, ax=None
-):
+    mean_returns_spread: Union[pd.Series, pd.DataFrame],
+    std_err: Optional[Union[pd.Series, pd.DataFrame]] = None,
+    bandwidth: float = 1,
+    ax: Any = None,
+) -> Any:
     """
     Plots mean period wise returns for factor quantiles.
 
@@ -802,7 +834,7 @@ def plot_mean_quantile_returns_spread_time_series(
     return ax
 
 
-def plot_ic_by_group(ic_group, ax=None, ic_type="spearman"):
+def plot_ic_by_group(ic_group: pd.DataFrame, ax: Any = None, ic_type: str = "spearman") -> Any:
     """
     Plots Information Coefficient for a given factor over
     provided forward returns. Separates by group.
@@ -833,7 +865,12 @@ def plot_ic_by_group(ic_group, ax=None, ic_type="spearman"):
     return ax
 
 
-def plot_factor_rank_auto_correlation(factor_autocorrelation, period=1, ax=None, period_label=None):
+def plot_factor_rank_auto_correlation(
+    factor_autocorrelation: pd.Series,
+    period: int = 1,
+    ax: Any = None,
+    period_label: Optional[str] = None,
+) -> Any:
     """
     Plots factor rank autocorrelation over time.
     See factor_rank_autocorrelation for more details.
@@ -880,7 +917,12 @@ def plot_factor_rank_auto_correlation(factor_autocorrelation, period=1, ax=None,
     return ax
 
 
-def plot_top_bottom_quantile_turnover(quantile_turnover, period=1, ax=None, period_label=None):
+def plot_top_bottom_quantile_turnover(
+    quantile_turnover: pd.DataFrame,
+    period: int = 1,
+    ax: Any = None,
+    period_label: Optional[str] = None,
+) -> Any:
     """
     Plots period wise top and bottom quantile factor turnover.
 
@@ -923,7 +965,9 @@ def plot_top_bottom_quantile_turnover(quantile_turnover, period=1, ax=None, peri
     return ax
 
 
-def plot_monthly_ic_heatmap(mean_monthly_ic, ax=None, ic_type="spearman"):
+def plot_monthly_ic_heatmap(
+    mean_monthly_ic: pd.DataFrame, ax: Any = None, ic_type: str = "spearman"
+) -> Any:
     """
     Plots a heatmap of the information coefficient or returns by month.
 
@@ -985,7 +1029,13 @@ def plot_monthly_ic_heatmap(mean_monthly_ic, ax=None, ic_type="spearman"):
     return ax
 
 
-def plot_cumulative_returns(factor_returns, period, freq=None, title=None, ax=None):
+def plot_cumulative_returns(
+    factor_returns: pd.Series,
+    period: Union[pd.Timedelta, str],
+    freq: Any = None,
+    title: Optional[str] = None,
+    ax: Any = None,
+) -> Any:
     """
     Plots the cumulative returns of the returns series passed in.
 
@@ -1033,7 +1083,9 @@ def plot_cumulative_returns(factor_returns, period, freq=None, title=None, ax=No
     return ax
 
 
-def plot_cumulative_returns_by_quantile(quantile_returns, period, freq=None, ax=None):
+def plot_cumulative_returns_by_quantile(
+    quantile_returns: pd.DataFrame, period: Union[pd.Timedelta, str], freq: Any = None, ax: Any = None
+) -> Any:
     """
     Plots the cumulative returns of various factor quantiles.
 
@@ -1089,12 +1141,12 @@ def plot_cumulative_returns_by_quantile(quantile_returns, period, freq=None, ax=
 
 
 def plot_quantile_average_cumulative_return(
-    avg_cumulative_returns,
-    by_quantile=False,
-    std_bar=False,
-    title=None,
-    ax=None,
-):
+    avg_cumulative_returns: pd.DataFrame,
+    by_quantile: bool = False,
+    std_bar: bool = False,
+    title: Optional[str] = None,
+    ax: Any = None,
+) -> Any:
     """
     Plots sector-wise mean daily returns for factor quantiles
     across provided forward price movement columns.
@@ -1199,7 +1251,7 @@ def plot_quantile_average_cumulative_return(
     return ax
 
 
-def plot_events_distribution(events, num_bars=50, ax=None):
+def plot_events_distribution(events: pd.Series, num_bars: int = 50, ax: Any = None) -> Any:
     """
     Plots the distribution of events in time.
 
