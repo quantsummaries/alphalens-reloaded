@@ -8,10 +8,21 @@ Code repository: https://github.com/quantsummaries/alphalens-reloaded
 - [Data model](#data-model)
 - [performance](#performance)
   - [Dependency-based reading roadmap](#dependency-based-reading-roadmap)
+  - [Functional categorization of documented functions](#functional-categorization-of-documented-functions)
   - [`factor_information_coefficient`](#factor_information_coefficient)
+  - [`mean_information_coefficient`](#mean_information_coefficient)
+  - [`mean_return_by_quantile`](#mean_return_by_quantile)
+  - [`compute_mean_returns_spread`](#compute_mean_returns_spread)
+  - [`quantile_turnover`](#quantile_turnover)
+  - [`factor_rank_autocorrelation`](#factor_rank_autocorrelation)
   - [`factor_weights`](#factor_weights)
   - [`factor_returns`](#factor_returns)
+  - [`factor_alpha_beta`](#factor_alpha_beta)
   - [`common_start_returns`](#common_start_returns)
+  - [`average_cumulative_return_by_quantile`](#average_cumulative_return_by_quantile)
+  - [`factor_cumulative_returns`](#factor_cumulative_returns)
+  - [`factor_positions`](#factor_positions)
+  - [`create_pyfolio_input`](#create_pyfolio_input)
   - [`cumulative_returns`](#cumulative_returns)
   - [`positions`](#positions)
 - [plotting](#plotting)
@@ -19,6 +30,7 @@ Code repository: https://github.com/quantsummaries/alphalens-reloaded
 - [utils](#utils)
   - [Dependency-based reading roadmap for utils](#dependency-based-reading-roadmap-for-utils)
   - [`get_forward_returns_columns`](#get_forward_returns_columns)
+  - [`demean_forward_returns`](#demean_forward_returns)
 
 ## Data model
 [Back to TOC](#table-of-contents)
@@ -114,6 +126,21 @@ flowchart TD
     Holdings --> Pyfolio
 ```
 
+### Functional categorization of documented functions
+[Back to TOC](#table-of-contents)
+
+The documented `performance` functions can be grouped by analytical purpose:
+
+- **Signal quality (IC):** `factor_information_coefficient`, `mean_information_coefficient`
+- **Quantile return summaries:** `mean_return_by_quantile`, `compute_mean_returns_spread`
+- **Portfolio construction + returns engine:** `factor_weights`, `factor_returns`, `factor_alpha_beta`
+- **Event-study analytics:** `common_start_returns`, `average_cumulative_return_by_quantile`
+- **Portfolio path simulation:** `factor_cumulative_returns`, `factor_positions`, `create_pyfolio_input`
+- **Compounding/holdings primitives:** `cumulative_returns`, `positions`
+- **Persistence/turnover diagnostics:** `quantile_turnover`, `factor_rank_autocorrelation`
+
+Typical workflows: evaluate signal quality, build weights/returns, summarize skill and spreads, simulate paths/positions, then evaluate persistence.
+
 ### `factor_information_coefficient`
 [Back to TOC](#table-of-contents)
 
@@ -138,6 +165,160 @@ Compute the Information Coefficient (IC) between factor values and each forward-
 A `pd.DataFrame` of IC values:
 - index by `date` when `by_group=False`;
 - index by `(date, group)` when `by_group=True`.
+
+### `mean_information_coefficient`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `mean_information_coefficient(factor_data: pd.DataFrame, group_adjust: bool = False, by_group: bool = False, by_time: Optional[str] = None, ic_type: Literal["spearman", "pearson"] = "spearman") -> Union[pd.DataFrame, pd.Series]`
+
+Compute mean IC values over the full sample or by time/group aggregations.
+
+**How `group_adjust` and `by_group` are consumed**
+
+`mean_information_coefficient()` first calls:
+
+`factor_information_coefficient(factor_data, group_adjust, by_group, ic_type=...)`
+
+So both flags are consumed in the IC-construction step:
+
+- `group_adjust=True` makes IC use group-demeaned forward returns.
+- `by_group=True` makes IC get computed separately per group (date/group index).
+
+After IC is built, `mean_information_coefficient()` only performs averaging:
+
+- if `by_time is None` and `by_group=False`: returns full-sample mean by horizon (`pd.Series`);
+- otherwise: groups by requested time buckets (`pd.Grouper(freq=by_time)`) and/or `group`, then returns means (`pd.DataFrame`).
+
+**Returns**
+
+- `pd.Series` when no grouping is requested.
+- `pd.DataFrame` when `by_time` and/or `by_group` grouping is requested.
+
+**Returned index shape**
+
+- `by_time=None`, `by_group=False` -> `pd.Series` indexed by forward-return horizons (for example `1D`, `5D`).
+- `by_time` set, `by_group=False` -> `pd.DataFrame` indexed by time buckets.
+- `by_time=None`, `by_group=True` -> `pd.DataFrame` indexed by `group`.
+- `by_time` set, `by_group=True` -> `pd.DataFrame` indexed by `(time_bucket, group)`.
+
+### `mean_return_by_quantile`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `mean_return_by_quantile(factor_data: pd.DataFrame, by_date: bool = False, by_group: bool = False, demeaned: bool = True, group_adjust: bool = False) -> Tuple[pd.DataFrame, pd.DataFrame]`
+
+Compute mean forward returns by factor quantile, with optional date/group breakouts and standard errors.
+
+**How `by_group`, `demeaned`, and `group_adjust` are used**
+
+- `group_adjust=True`: forward returns are demeaned within `(date, group)` using `utils.demean_forward_returns(...)`. This path takes precedence over `demeaned`.
+- `demeaned=True` (and `group_adjust=False`): forward returns are demeaned across the full date universe before quantile aggregation (long-short style centering).
+- `by_group=True`: adds `group` to the grouping keys, so quantile statistics are computed separately per group. Requires a `group` column.
+
+Aggregation flow:
+1. Build grouped stats (`mean`, `std`, `count`) by `factor_quantile` and `date` (plus `group` when `by_group=True`).
+2. If `by_date=False`, collapse date-level means into full-sample quantile means (and per-group means when requested).
+3. Compute standard errors as `std / sqrt(count)` on the active aggregation level.
+
+**Returns**
+
+- `mean_ret`: `pd.DataFrame` of mean forward returns by quantile (and optionally date/group).
+- `std_error_ret`: `pd.DataFrame` of corresponding standard errors, aligned to `mean_ret`.
+
+### `compute_mean_returns_spread`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `compute_mean_returns_spread(mean_returns: pd.DataFrame, upper_quant: int, lower_quant: int, std_err: Optional[pd.DataFrame] = None) -> Tuple[pd.DataFrame, Optional[pd.DataFrame]]`
+
+Compute the long-short return spread between two quantiles (upper minus lower).
+
+**Behavior**
+
+- Selects `upper_quant` and `lower_quant` slices from `mean_returns` at index level `factor_quantile`.
+- Computes `upper - lower` for each forward-return horizon.
+- Divides the spread by `2.0` to report returns at **100% gross leverage** (50% long, 50% short).
+- If `std_err` is provided, computes joint spread standard error as:
+  `sqrt(std_upper^2 + std_lower^2) / 2`.
+
+**Returns**
+
+- `mean_return_difference`: `pd.DataFrame` of period-wise spread returns.
+- `joint_std_err`: `pd.DataFrame` of spread standard errors, or `None` when `std_err` is not provided.
+
+**Example (input and output)**
+
+Input `mean_returns` (MultiIndex: `date`, `factor_quantile`):
+
+| date | factor_quantile | 1D |
+| --- | ---: | ---: |
+| 2020-01-02 | 1 | 0.01 |
+| 2020-01-02 | 2 | 0.03 |
+| 2020-01-03 | 1 | 0.02 |
+| 2020-01-03 | 2 | 0.04 |
+
+Input `std_err`:
+
+| date | factor_quantile | 1D |
+| --- | ---: | ---: |
+| 2020-01-02 | 1 | 0.002 |
+| 2020-01-02 | 2 | 0.004 |
+| 2020-01-03 | 1 | 0.002 |
+| 2020-01-03 | 2 | 0.004 |
+
+Call:
+`compute_mean_returns_spread(mean_returns, upper_quant=2, lower_quant=1, std_err=std_err)`
+
+Output `mean_return_difference`:
+
+| date | 1D |
+| --- | ---: |
+| 2020-01-02 | 0.01 |
+| 2020-01-03 | 0.01 |
+
+Output `joint_std_err`:
+
+| date | 1D |
+| --- | ---: |
+| 2020-01-02 | 0.002236... |
+| 2020-01-03 | 0.002236... |
+
+### `quantile_turnover`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `quantile_turnover(quantile_factor: pd.Series, quantile: int, period: int = 1) -> pd.Series`
+
+Measure how much membership changes for a given quantile across time.
+
+**Behavior**
+
+- Builds the asset set in the requested `quantile` for each date.
+- Compares each date’s set to the set `period` steps earlier.
+- Computes turnover as:
+  `len(current - previous) / len(current)` when both sets are valid and current is non-empty.
+- Returns `NaN` for empty current sets or missing/invalid comparisons.
+- Preserves date frequency metadata when available.
+
+**Returns**
+
+A `pd.Series` indexed by date with turnover values for the requested quantile.
+
+### `factor_rank_autocorrelation`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `factor_rank_autocorrelation(factor_data: pd.DataFrame, period: int = 1) -> pd.Series`
+
+Compute time-series autocorrelation of cross-sectional factor **ranks**.
+
+**Behavior**
+
+- For each date, ranks assets by `factor`.
+- Pivots to a date-by-asset rank matrix.
+- Shifts ranks by `period` and computes row-wise correlation with the unshifted ranks.
+- Using ranks (instead of raw values) makes the metric less sensitive to level shifts and better aligned with turnover/persistence interpretation.
+- Preserves date frequency metadata when available.
+
+**Returns**
+
+A `pd.Series` indexed by date containing rank autocorrelation at the specified lag.
 
 ### `factor_weights`
 [Back to TOC](#table-of-contents)
@@ -219,6 +400,45 @@ If one date has weights `(A, B, C) = (0.50, -0.25, -0.25)` and `1D` forward retu
 
 `0.50*0.020 + (-0.25)*(-0.010) + (-0.25)*0.000 = 0.0125` (1.25%).
 
+### `factor_alpha_beta`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `factor_alpha_beta(factor_data: pd.DataFrame, returns: Optional[Union[pd.DataFrame, pd.Series]] = None, demeaned: bool = True, group_adjust: bool = False, equal_weight: bool = False, periods_per_year: Optional[Union[float, Mapping[str, float]]] = None) -> pd.DataFrame`
+
+Estimate alpha and beta for a factor portfolio using OLS regression.
+
+**Behavior**
+
+- Regresses period-wise portfolio returns on an intercept and the universe-mean return for each horizon.
+- Regression equation (per horizon):
+  `R_portfolio[t] = alpha + beta * R_universe[t] + error[t]`
+- If `returns` is omitted, computes it internally with `factor_returns(...)` using `demeaned`, `group_adjust`, and `equal_weight`.
+- The flags are consumed exactly through that internal call:
+  - `demeaned` controls whether factor values are centered before weight normalization.
+  - `group_adjust` controls whether weights are built group-neutrally.
+  - `equal_weight` controls sign-based equal weighting vs magnitude weighting.
+- If `returns` is provided, the function uses those returns directly; these three flags do not change the regression inputs in that case.
+- If `returns` is provided, uses it directly (and validates horizon naming for `Series` inputs).
+- Fits each horizon independently using finite aligned observations only.
+- Annualizes the fitted intercept (`alpha`) and keeps `beta` in per-period units.
+- `periods_per_year` overrides annualization for alpha only (not beta or t-stats).
+
+**Returns**
+
+A `pd.DataFrame` with rows:
+- `Ann. alpha`
+- `t-stat(alpha)`
+- `beta`
+- `t-stat(beta)`
+
+and forward-return horizons as columns.
+
+**Interpretation**
+
+- `Ann. alpha` is the annualized regression intercept, not a direct CAGR of realized returns.
+- `beta` is sensitivity of portfolio returns to the universe-mean benchmark returns.
+- T-statistics are conventional OLS t-stats (non-Newey-West, non-annualized).
+
 ### `common_start_returns`
 [Back to TOC](#table-of-contents)
 
@@ -243,6 +463,108 @@ A `pd.DataFrame` indexed by relative event time (`-before` ... `after`, as avail
 
 With `before=1` and `after=2`, each event contributes up to four aligned rows:
 `[-1, 0, 1, 2]`, where `0` is the event date.
+
+### `average_cumulative_return_by_quantile`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `average_cumulative_return_by_quantile(factor_data: pd.DataFrame, returns: pd.DataFrame, periods_before: int = 10, periods_after: int = 15, demeaned: bool = True, group_adjust: bool = False, by_group: bool = False, cumulative: bool = False) -> pd.DataFrame`
+
+Compute event-window cumulative return paths by quantile, then summarize them as mean and standard deviation.
+
+**Behavior**
+
+- Builds event-aligned windows using `common_start_returns(...)`.
+- If `cumulative=False` (default), first compounds simple returns into wealth; if `True`, treats input as already cumulative wealth.
+- Rebases each event window to zero at event time before aggregation.
+- Aggregates by quantile into `mean` and `std` paths over relative event time.
+- Supports demeaning:
+  - `demeaned=True`: demean against the full-universe quantile set.
+  - `group_adjust=True`: demean within each group (group-neutral event paths).
+- `by_group=True` computes separate quantile summaries per group.
+
+**Returns**
+
+A `pd.DataFrame` with quantile/statistic indexing (and an added `group` level when `by_group=True`) and columns for relative event-time offsets from `-periods_before` to `periods_after`.
+
+### `factor_cumulative_returns`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `factor_cumulative_returns(factor_data: pd.DataFrame, period: str, long_short: bool = True, group_neutral: bool = False, equal_weight: bool = False, quantiles: Optional[Sequence[int]] = None, groups: Optional[Sequence[str]] = None) -> pd.Series`
+
+Simulate a factor portfolio and return its cumulative return path for one forward-return horizon.
+
+**How `long_short`, `group_neutral`, and `equal_weight` are used**
+
+`factor_cumulative_returns()` filters `factor_data` to the selected `period` (and optional `quantiles`/`groups`), then computes period returns by calling:
+
+`factor_returns(portfolio_data, long_short, group_neutral, equal_weight)`
+
+So these three flags are consumed entirely through portfolio weight construction inside `factor_returns()`/`factor_weights()`:
+
+- `long_short=True`: build a dollar-neutral long/short portfolio (`demeaned=True` path).
+- `group_neutral=True`: build group-neutral weights by normalizing within groups before date-level normalization.
+- `equal_weight=True`: use sign-based equal weighting rather than magnitude-weighting by factor value.
+
+After that, the function takes the selected horizon return series (`returns[period]`) and compounds it via `cumulative_returns(...)`.
+
+**Returns**
+
+A `pd.Series` indexed by date containing compounded wealth/return levels for the selected horizon.
+
+### `factor_positions`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `factor_positions(factor_data: pd.DataFrame, period: str, long_short: bool = True, group_neutral: bool = False, equal_weight: bool = False, quantiles: Optional[Sequence[int]] = None, groups: Optional[Sequence[str]] = None) -> pd.DataFrame`
+
+Simulate portfolio holdings from factor data and return time-indexed asset positions.
+
+**Behavior**
+
+- Validates that `period` exists in forward-return columns, then keeps only that horizon plus non-return fields.
+- Optionally filters to selected `quantiles` and/or `groups`.
+- Builds weights through:
+  `factor_weights(portfolio_data, long_short, group_neutral, equal_weight)`.
+- Converts those weights into time-series holdings with:
+  `positions(weights, period, freq=portfolio_data.index.levels[0].freq)`.
+
+**How flags are used**
+
+- `long_short=True`: uses demeaned weighting to target a dollar-neutral long/short book.
+- `group_neutral=True`: enforces group-balanced exposure by constructing weights group-neutrally.
+- `equal_weight=True`: uses sign/equal-weight construction rather than magnitude-weighting by factor value.
+
+**Returns**
+
+A `pd.DataFrame` indexed by timestamps with assets as columns (position weights through time).
+
+### `create_pyfolio_input`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `create_pyfolio_input(factor_data: pd.DataFrame, period: str, capital: Optional[Real] = None, long_short: bool = True, group_neutral: bool = False, equal_weight: bool = False, quantiles: Optional[Sequence[int]] = None, groups: Optional[Sequence[str]] = None, benchmark_period: str = "1D") -> Tuple[pd.Series, pd.DataFrame, Optional[pd.Series]]`
+
+Build pyfolio-ready strategy outputs from factor data: daily returns, daily positions, and an optional benchmark series.
+
+**Behavior**
+
+- Calls `factor_cumulative_returns(...)`, then resamples to daily frequency and differences to simple daily returns.
+- Calls `factor_positions(...)`, resamples to daily frequency, normalizes gross exposure, and adds a `cash` column.
+- If `capital` is provided, converts percentage positions to dollar notional amounts.
+- If `benchmark_period` exists in forward-return columns, builds a long-only equal-weight benchmark from absolute factor values; otherwise benchmark is `None`.
+
+**How flags are consumed**
+
+`long_short`, `group_neutral`, and `equal_weight` are passed through to both internal simulations:
+- `factor_cumulative_returns(..., long_short, group_neutral, equal_weight, ...)`
+- `factor_positions(..., long_short, group_neutral, equal_weight, ...)`
+
+So they control portfolio construction consistently for both the return path and holdings path.
+
+**Returns**
+
+`(returns, positions, benchmark)` where:
+- `returns`: `pd.Series` of daily strategy simple returns.
+- `positions`: `pd.DataFrame` of daily asset allocations plus `cash`.
+- `benchmark`: optional `pd.Series` of daily benchmark returns.
 
 ### `cumulative_returns`
 [Back to TOC](#table-of-contents)
@@ -413,6 +735,14 @@ Identify forward-return horizon columns from a `pandas.Index` of labels.
 - With `require_exact_day_multiple=True`, keeps only exact day multiples (for example `1D`, `5D`) and drops intraday/mixed labels (for example `30m`, `3D12h`).
 - If `warn_on_drop=True`, emits a warning the first time non-day-multiple labels are dropped in exact-day mode.
 
+**Allowed format of `columns` input**
+
+- `columns` must be a `pd.Index` of labels.
+- Only string labels matching forward-return horizon patterns are selected.
+- Default mode (`require_exact_day_multiple=False`) accepts concatenated numeric unit tokens using `D`, `h`, `m`, `s`, `ms`, `us`, `ns` (case-insensitive), e.g. `1D`, `1h30m`, `3D12h`, `250ms`.
+- Exact-day mode (`require_exact_day_multiple=True`) accepts only exact day multiples, e.g. `1D`, `5D`, `10D`.
+- Non-matching labels (for example `factor`, `group`) and non-string labels are ignored.
+
 **Example**
 
 Input columns:
@@ -420,3 +750,25 @@ Input columns:
 
 - default mode -> `Index(["1D", "5D", "3D12h", "30m"])`
 - exact-day mode -> `Index(["1D", "5D"])`
+
+### `demean_forward_returns`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `demean_forward_returns(factor_data: pd.DataFrame, grouper: Optional[Sequence[Union[str, pd.Series, pd.Index]]] = None) -> pd.DataFrame`
+
+Convert forward-return columns into demeaned (relative) returns by subtracting group means.
+
+**Behavior**
+
+- Identifies forward-return columns using `get_forward_returns_columns(...)`.
+- If `grouper is None`, uses date-level grouping (`factor_data.index.get_level_values("date")`) and demeans each forward-return column cross-sectionally by date.
+- If `grouper` is provided, uses it as `groupby(...)` keys (for example `[date_index, "group"]`) and demeans within those groups.
+- Operates on a copy of the input and returns the same shape/index/columns with only forward-return values adjusted.
+
+**Why it is used**
+
+This helper underpins group-neutral and long-short style analyses in `performance.py` by removing common return components before IC or quantile-mean aggregation.
+
+**Returns**
+
+A `pd.DataFrame` in the same format as `factor_data`, with forward-return columns replaced by demeaned values.

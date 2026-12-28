@@ -19,7 +19,7 @@ from numbers import Real
 import pandas as pd
 import numpy as np
 import warnings
-from typing import Optional, Union, Literal
+from typing import Optional, Union, Literal, Sequence, Tuple
 
 import empyrical as ep
 from pandas.tseries.offsets import BDay
@@ -135,8 +135,12 @@ def factor_information_coefficient(
 
 
 def mean_information_coefficient(
-    factor_data, group_adjust=False, by_group=False, by_time=None, ic_type="spearman"
-):
+    factor_data: pd.DataFrame,
+    group_adjust: bool = False,
+    by_group: bool = False,
+    by_time: Optional[str] = None,
+    ic_type: Literal["spearman", "pearson"] = "spearman",
+) -> Union[pd.DataFrame, pd.Series]:
     """
     Get the mean information coefficient of specified groups.
     Answers questions like:
@@ -611,12 +615,12 @@ def positions(
 
 
 def mean_return_by_quantile(
-    factor_data,
-    by_date=False,
-    by_group=False,
-    demeaned=True,
-    group_adjust=False,
-):
+    factor_data: pd.DataFrame,
+    by_date: bool = False,
+    by_group: bool = False,
+    demeaned: bool = True,
+    group_adjust: bool = False,
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Computes mean returns for factor quantiles across
     provided forward returns columns.
@@ -688,7 +692,12 @@ def mean_return_by_quantile(
     return mean_ret, std_error_ret
 
 
-def compute_mean_returns_spread(mean_returns, upper_quant, lower_quant, std_err=None):
+def compute_mean_returns_spread(
+    mean_returns: pd.DataFrame,
+    upper_quant: int,
+    lower_quant: int,
+    std_err: Optional[pd.DataFrame] = None,
+) -> Tuple[pd.DataFrame, Optional[pd.DataFrame]]:
     """
     Computes the difference between the mean returns of
     two quantiles. Optionally, computes the standard error
@@ -735,7 +744,11 @@ def compute_mean_returns_spread(mean_returns, upper_quant, lower_quant, std_err=
     return mean_return_difference, joint_std_err
 
 
-def quantile_turnover(quantile_factor, quantile, period=1):
+def quantile_turnover(
+    quantile_factor: pd.Series,
+    quantile: int,
+    period: int = 1,
+) -> pd.Series:
     """
     Computes the proportion of names in a factor quantile that were
     not in that quantile in the previous period.
@@ -778,7 +791,10 @@ def quantile_turnover(quantile_factor, quantile, period=1):
     return pd.Series(values, index=quant_name_sets.index, name=quantile, dtype=float)
 
 
-def factor_rank_autocorrelation(factor_data, period=1):
+def factor_rank_autocorrelation(
+    factor_data: pd.DataFrame,
+    period: int = 1,
+) -> pd.Series:
     """
     Computes autocorrelation of mean factor ranks in specified time spans.
     We must compare period to period factor ranks rather than factor values
@@ -933,15 +949,15 @@ def common_start_returns(
 
 
 def average_cumulative_return_by_quantile(
-    factor_data,
-    returns,
-    periods_before=10,
-    periods_after=15,
-    demeaned=True,
-    group_adjust=False,
-    by_group=False,
-    cumulative=False,
-):
+    factor_data: pd.DataFrame,
+    returns: pd.DataFrame,
+    periods_before: int = 10,
+    periods_after: int = 15,
+    demeaned: bool = True,
+    group_adjust: bool = False,
+    by_group: bool = False,
+    cumulative: bool = False,
+) -> pd.DataFrame:
     """
     Plots average cumulative returns by factor quantiles in the period range
     defined by -periods_before to periods_after
@@ -1004,7 +1020,9 @@ def average_cumulative_return_by_quantile(
     if not cumulative:
         returns = returns.apply(cumulative_returns, axis=0)
 
-    def cumulative_return_around_event(q_fact, demean_by):
+    def cumulative_return_around_event(
+        q_fact: pd.Series, demean_by: Optional[pd.Series]
+    ) -> pd.DataFrame:
         return common_start_returns(
             q_fact,
             returns,
@@ -1015,7 +1033,9 @@ def average_cumulative_return_by_quantile(
             demean_by=demean_by,
         )
 
-    def average_cumulative_return(q_fact, demean_by):
+    def average_cumulative_return(
+        q_fact: pd.Series, demean_by: Optional[pd.Series]
+    ) -> pd.DataFrame:
         q_returns = cumulative_return_around_event(q_fact, demean_by)
         q_returns.replace([np.inf, -np.inf], np.nan, inplace=True)
 
@@ -1088,14 +1108,14 @@ def average_cumulative_return_by_quantile(
 
 
 def factor_cumulative_returns(
-    factor_data,
-    period,
-    long_short=True,
-    group_neutral=False,
-    equal_weight=False,
-    quantiles=None,
-    groups=None,
-):
+    factor_data: pd.DataFrame,
+    period: str,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    equal_weight: bool = False,
+    quantiles: Optional[Sequence[int]] = None,
+    groups: Optional[Sequence[str]] = None,
+) -> pd.Series:
     """
     Simulate a portfolio using the factor in input and returns the cumulative
     returns of the simulated portfolio
@@ -1160,14 +1180,14 @@ def factor_cumulative_returns(
 
 
 def factor_positions(
-    factor_data,
-    period,
-    long_short=True,
-    group_neutral=False,
-    equal_weight=False,
-    quantiles=None,
-    groups=None,
-):
+    factor_data: pd.DataFrame,
+    period: str,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    equal_weight: bool = False,
+    quantiles: Optional[Sequence[int]] = None,
+    groups: Optional[Sequence[str]] = None,
+) -> pd.DataFrame:
     """
     Simulate a portfolio using the factor in input and returns the assets
     positions as percentage of the total portfolio.
@@ -1234,16 +1254,16 @@ def factor_positions(
 
 
 def create_pyfolio_input(
-    factor_data,
-    period,
-    capital=None,
-    long_short=True,
-    group_neutral=False,
-    equal_weight=False,
-    quantiles=None,
-    groups=None,
-    benchmark_period="1D",
-):
+    factor_data: pd.DataFrame,
+    period: str,
+    capital: Optional[Real] = None,
+    long_short: bool = True,
+    group_neutral: bool = False,
+    equal_weight: bool = False,
+    quantiles: Optional[Sequence[int]] = None,
+    groups: Optional[Sequence[str]] = None,
+    benchmark_period: str = "1D",
+) -> Tuple[pd.Series, pd.DataFrame, Optional[pd.Series]]:
     """
     Simulate a portfolio using the input factor and returns the portfolio
     performance data properly formatted for Pyfolio analysis.

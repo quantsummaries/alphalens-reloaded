@@ -461,7 +461,10 @@ def backshift_returns_series(series, N):
     return pd.Series(data=new_values, index=new_index)
 
 
-def demean_forward_returns(factor_data, grouper=None):
+def demean_forward_returns(
+    factor_data: pd.DataFrame,
+    grouper: Optional[Sequence[Union[str, pd.Series, pd.Index]]] = None,
+) -> pd.DataFrame:
     """
     Convert forward returns to returns relative to mean period wise all-universe or group returns, beside per date.
 

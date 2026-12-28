@@ -20,7 +20,6 @@ from scipy import stats
 import statsmodels.api as sm
 
 import seaborn as sns
-import matplotlib.cm as cm
 import matplotlib.pyplot as plt
 from matplotlib import MatplotlibDeprecationWarning
 from matplotlib.ticker import ScalarFormatter
