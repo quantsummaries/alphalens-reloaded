@@ -166,7 +166,7 @@ def information_analysis_wrapper(data: pd.DataFrame,
                                  by_group: bool = False,
                                  tables_as_figures: bool = True,
                                  tear_sheet_filepath: str = None,
-                                 lag: int = 5) -> dict[str, pd.DataFrame]:
+                                 lag: int = 6) -> dict[str, pd.DataFrame]:
     """Wrapper for alphalens information analysis functions.
 
     Args:
@@ -180,7 +180,7 @@ def information_analysis_wrapper(data: pd.DataFrame,
         tables_as_figures (bool): Render tables as figures when True (default); otherwise display text.
         tear_sheet_filepath (str): File path to save the tear sheet. Do not save if None.
         lag (int): Observation lags for Ljung-Box diagnostics and Newey-West
-            adjusted IC t-statistics. Defaults to 5.
+            adjusted IC t-statistics. Defaults to 6.
     Returns:
         dict[str, pd.DataFrame]: Dictionary containing information summaries.
             With by_group=True, columns have (group, horizon) levels; each
@@ -291,7 +291,7 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
                             tables_as_figures: bool = True,
                             quantiles: int | Sequence[float] | None = 5,
                             bins: int | Sequence[float] | None = None,
-                            lag: int = 5,
+                            lag: int = 6,
                             periods_per_year: float | Mapping[str, float] | None = None,
                             turnover_period_labels: Mapping[int, str] | None = None,
                             binning_by_group: bool = False,

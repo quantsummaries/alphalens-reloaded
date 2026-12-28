@@ -261,12 +261,12 @@ def plot_information_table(
     return_df: bool = False,
     tables_as_figures: bool = True,
     ic_type: str = "spearman",
-    lag: int = 5,
+    lag: int = 6,
 ) -> pd.DataFrame:
     """Display IC statistics and diagnostics; always return the DataFrame.
 
     lag is the observation lag count for Ljung-Box diagnostics and Newey-West
-    adjusted IC t-statistics (default 5).
+    adjusted IC t-statistics (default 6).
     A date/group MultiIndex is summarized independently per group, with a
     (group, horizon) result index and a separate display table for each group.
     Missing observations are excluded separately for each horizon.

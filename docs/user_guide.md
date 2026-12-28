@@ -27,6 +27,7 @@ Code repository: https://github.com/quantsummaries/alphalens-reloaded
   - [`positions`](#positions)
 - [plotting.py](#plottingpy)
   - [Dependency-based reading roadmap for plotting](#dependency-based-reading-roadmap-for-plotting)
+  - [`plot_information_table`](#plot_information_table)
 - [tears.py](#tearspy)
   - [Dependency-based reading roadmap for tears](#dependency-based-reading-roadmap-for-tears)
   - [Functional categorization of documented functions](#functional-categorization-of-documented-functions-1)
@@ -41,6 +42,13 @@ Code repository: https://github.com/quantsummaries/alphalens-reloaded
   - [Dependency-based reading roadmap for utils](#dependency-based-reading-roadmap-for-utils)
   - [`get_forward_returns_columns`](#get_forward_returns_columns)
   - [`demean_forward_returns`](#demean_forward_returns)
+- [wrapper.py](#wrapperpy)
+  - [Dependency-based reading roadmap for wrapper](#dependency-based-reading-roadmap-for-wrapper)
+  - [`factor_data_to_port_rets`](#factor_data_to_port_rets)
+  - [`return_analysis_wrapper`](#return_analysis_wrapper)
+  - [`information_analysis_wrapper`](#information_analysis_wrapper)
+  - [`turnover_analysis_wrapper`](#turnover_analysis_wrapper)
+  - [`full_tear_sheet_wrapper`](#full_tear_sheet_wrapper)
 
 ## Data model
 [Back to TOC](#table-of-contents)
@@ -444,6 +452,9 @@ Once weights are built, `factor_returns()`:
 3. returns either:
    - per-asset weighted return contributions (`by_asset=True`), or
    - date-level aggregated returns by summing across assets (`by_asset=False`, default).
+4. uses an index that depends on `by_asset`:
+   - `by_asset=True`: keeps the original `(date, asset)` MultiIndex;
+   - `by_asset=False`: returns a date-only `DatetimeIndex`.
 
 **Example**
 
@@ -742,6 +753,43 @@ flowchart TD
     SpreadTS["plot_mean_quantile_returns_spread_time_series"] --> SpreadTS
     InfoTbl["plot_information_table"] --> InfoTbl
 ```
+
+### `plot_information_table`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `plot_information_table(ic_data, return_df=False, tables_as_figures=True, ic_type="spearman", lag=5)`
+
+Summarizes IC diagnostics by forward-return horizon and optionally renders the summary as a table figure.
+
+**Behavior**
+
+- Computes per-horizon statistics from `ic_data`:
+  - mean, standard deviation, ICIR (`mean/std`),
+  - one-sample t-stat and p-value vs 0,
+  - skew and kurtosis.
+- Appends Ljung-Box and Newey-West diagnostics from `utils.ic_autocor_adj(ic_data, lag=lag)`.
+- If `return_df=True`, returns the summary `DataFrame` without rendering.
+- If `return_df=False`, it still returns the summary `DataFrame` and additionally:
+  - renders a Matplotlib summary table when `tables_as_figures=True`, or
+  - prints a text table when `tables_as_figures=False`.
+- If `ic_data` is indexed by `(date, group)`, computes summaries per group and returns a concatenated result indexed by `(group, horizon)`.
+
+**Example input (`ic_data`)**
+
+| date | 1D | 5D |
+| --- | ---: | ---: |
+| 2026-01-02 | 0.12 | 0.08 |
+| 2026-01-03 | -0.05 | 0.02 |
+| 2026-01-06 | 0.09 | 0.11 |
+| 2026-01-07 | 0.01 | -0.03 |
+| 2026-01-08 | 0.04 | 0.06 |
+
+**Example output (`return_df=True`)**
+
+| horizon | IC Mean (spearman) | IC Std. | Risk-Adjusted IC (ICIR) | t-stat(IC) | p-value(IC) | IC Skew | IC Kurtosis | lag5_autocorr | lb_pvalue | nw_tstat | nw_pvalue |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1D | 0.042 | 0.067 | 0.627 | 1.40 | 0.235 | -0.31 | -1.12 | 0.084 | 0.744 | 1.31 | 0.262 |
+| 5D | 0.048 | 0.052 | 0.923 | 2.06 | 0.109 | -0.44 | -0.96 | 0.118 | 0.651 | 1.92 | 0.127 |
 
 ## tears.py
 [Back to TOC](#table-of-contents)
@@ -1120,3 +1168,382 @@ This helper underpins group-neutral and long-short style analyses in `performanc
 **Returns**
 
 A `pd.DataFrame` in the same format as `factor_data`, with forward-return columns replaced by demeaned values.
+
+## wrapper.py
+[Back to TOC](#table-of-contents)
+
+`alphalens.wrapper` provides convenience orchestration around `utils`, `performance`, `plotting`, and `tears` for multi-factor and report-generation workflows.
+
+Core responsibilities:
+- converting feature-wise factor data into portfolio return tables,
+- running returns / IC / turnover analysis with optional tear-sheet file outputs,
+- orchestrating full analysis across multiple factor columns with validation and result aggregation.
+
+Use this module when you want a high-level API that batches repeated analysis across factors and emits structured output tables.
+
+### Dependency-based reading roadmap for wrapper
+[Back to TOC](#table-of-contents)
+
+Read `alphalens.wrapper` in this order to follow flow from argument handling to full orchestration.
+
+| Stage | Functions to read | What to understand |
+| --- | --- | --- |
+| 1. Input adaptation helpers | `factor_data_to_port_rets`, `call_with_matching_args` | How feature-level factor data and kwargs are normalized before downstream calls. |
+| 2. Single-domain wrappers | `return_analysis_wrapper`, `information_analysis_wrapper`, `turnover_analysis_wrapper` | How each analysis domain delegates to lower-level modules and returns structured tables. |
+| 3. Multi-factor orchestrator | `full_tear_sheet_wrapper` | How per-factor runs are validated, executed, and aggregated into one result dictionary. |
+
+The graph below shows key direct module-level dependencies:
+
+```mermaid
+flowchart TD
+    U["utils"] --> ReturnWrap["return_analysis_wrapper"]
+    P["performance"] --> ReturnWrap
+    Plot["plotting"] --> ReturnWrap
+    T["tears"] --> ReturnWrap
+
+    P --> InfoWrap["information_analysis_wrapper"]
+    Plot --> InfoWrap
+    T --> InfoWrap
+
+    U --> TurnWrap["turnover_analysis_wrapper"]
+    P --> TurnWrap
+    Plot --> TurnWrap
+    T --> TurnWrap
+
+    ReturnWrap --> FullWrap["full_tear_sheet_wrapper"]
+    InfoWrap --> FullWrap
+    TurnWrap --> FullWrap
+    U --> FullWrap
+```
+
+### `factor_data_to_port_rets`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `factor_data_to_port_rets(factor_data: pd.DataFrame, demeaned: bool = True, group_adjust: bool = False, equal_weight: bool = True) -> pd.DataFrame`
+
+Converts a long-form feature table (with `feature` and `feature_value`) into per-feature portfolio returns by calling `performance.factor_returns(...)` for each feature slice.
+
+**Behavior**
+- Validates required columns and null handling (`feature`, `feature_value`).
+- Validates `group` presence when `group_adjust=True`.
+- Detects forward-return columns via `utils.get_forward_returns_columns(...)`.
+- Returns one concatenated `pd.DataFrame` with `date`, `feature`, and forward-return columns.
+
+**How `demeaned`, `group_adjust`, and `equal_weight` are used**
+
+For each distinct `feature`, the function renames `feature_value` to `factor` and calls:
+
+`performance.factor_returns(factor_data=df, demeaned=demeaned, group_adjust=group_adjust, equal_weight=equal_weight, by_asset=False)`
+
+So these three inputs are not transformed inside `factor_data_to_port_rets()`; they are forwarded directly to `factor_returns()` and therefore control weight construction and return aggregation exactly as in `performance.factor_returns` / `performance.factor_weights`:
+- `demeaned`: center factor values before normalization (long/short-style construction).
+- `group_adjust`: build/normalize weights in a group-neutral way (requires `group` column).
+- `equal_weight`: use sign-based equal weighting rather than magnitude-weighting by factor value.
+
+**Example input (`factor_data`)**
+
+| date | asset | feature | feature_value | 1D | 5D |
+| --- | --- | --- | ---: | ---: | ---: |
+| 2026-01-02 | AAPL | value | 1.20 | 0.010 | 0.021 |
+| 2026-01-02 | MSFT | value | -0.40 | -0.004 | -0.008 |
+| 2026-01-03 | AAPL | value | 0.80 | 0.006 | 0.018 |
+| 2026-01-03 | MSFT | value | -0.20 | 0.001 | 0.004 |
+| 2026-01-02 | AAPL | momentum | 0.90 | 0.010 | 0.021 |
+| 2026-01-02 | MSFT | momentum | -0.70 | -0.004 | -0.008 |
+| 2026-01-03 | AAPL | momentum | 0.50 | 0.006 | 0.018 |
+| 2026-01-03 | MSFT | momentum | -0.60 | 0.001 | 0.004 |
+
+**Example output**
+
+| date | feature | 1D | 5D |
+| --- | --- | ---: | ---: |
+| 2026-01-02 | value | 0.0018 | 0.0065 |
+| 2026-01-03 | value | -0.0007 | 0.0021 |
+| 2026-01-02 | momentum | 0.0024 | 0.0092 |
+| 2026-01-03 | momentum | -0.0011 | 0.0014 |
+
+### `return_analysis_wrapper`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `return_analysis_wrapper(data: pd.DataFrame, long_short: bool = True, group_neutral: bool = False, by_group: bool = False, tables_as_figures: bool = True, tear_sheet_filepath: str = None, periods_per_year: float | Mapping[str, float] | None = None, equal_weight: bool = False) -> dict[str, pd.DataFrame]`
+
+Runs returns analysis and returns a dictionary with:
+- `mean_return_by_q`
+- `std_err_by_q`
+- `return_summary`
+
+If `tear_sheet_filepath` is provided, delegates summary generation to `tears.create_returns_tear_sheet(...)`; otherwise it computes and renders return summary components directly via `performance` + `plotting`.
+
+**Functions from `performance.py` called**
+
+- `mean_return_by_quantile(...)` (always; plus an additional `by_date=True` call when building spread in the non-tear-sheet path)
+- `factor_returns(...)` (non-tear-sheet path)
+- `factor_alpha_beta(...)` (non-tear-sheet path)
+- `compute_mean_returns_spread(...)` (non-tear-sheet path)
+
+**How `long_short`, `group_neutral`, and `by_group` are used**
+
+- `long_short`:
+  - passed as `demeaned=long_short` to `performance.mean_return_by_quantile(...)`;
+  - in the non-tear-sheet path, also passed to `performance.factor_returns(...)` and `performance.factor_alpha_beta(...)`.
+- `group_neutral`:
+  - passed as `group_adjust=group_neutral` to `performance.mean_return_by_quantile(...)`;
+  - in the non-tear-sheet path, also passed to `performance.factor_returns(...)` and `performance.factor_alpha_beta(...)`.
+- `by_group`:
+  - passed to `performance.mean_return_by_quantile(..., by_group=by_group, ...)` for the returned quantile mean/std-error tables;
+  - non-tear-sheet summary calculations (`factor_returns`, `factor_alpha_beta`, spread inputs) are run on pooled quantiles with `by_group=False`.
+
+**Example output**
+
+`return_analysis_wrapper(...)` returns a dictionary like:
+
+```python
+{
+    "mean_return_by_q": pd.DataFrame(...),   # index: factor_quantile (or factor_quantile/group), columns: horizons like 1D, 5D
+    "std_err_by_q": pd.DataFrame(...),       # same index/columns shape as mean_return_by_q
+    "return_summary": pd.DataFrame(...),     # index: summary metric rows, columns: horizons
+}
+```
+
+Representative table snippets:
+
+`mean_return_by_q`
+
+| factor_quantile | 1D | 5D |
+| ---: | ---: | ---: |
+| 1 | -0.0012 | -0.0048 |
+| 5 | 0.0015 | 0.0061 |
+
+`std_err_by_q`
+
+| factor_quantile | 1D | 5D |
+| ---: | ---: | ---: |
+| 1 | 0.0004 | 0.0013 |
+| 5 | 0.0005 | 0.0016 |
+
+`return_summary`
+
+| metric | 1D | 5D |
+| --- | ---: | ---: |
+| Ann. Alpha | 0.082 | 0.095 |
+| Beta | 0.037 | 0.041 |
+| Mean Period Wise Spread (bps, 100% gross) | 2.7 | 8.9 |
+
+### `information_analysis_wrapper`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `information_analysis_wrapper(data: pd.DataFrame, group_neutral: bool = False, by_group: bool = False, tables_as_figures: bool = True, tear_sheet_filepath: str = None, lag: int = 6) -> dict[str, pd.DataFrame]`
+
+Runs IC diagnostics for both Spearman and Pearson and returns:
+- `ic_spearman`
+- `ic_pearson`
+
+If `tear_sheet_filepath` is provided, delegates to `tears.create_information_tear_sheet(...)`; otherwise computes IC tables directly and passes them to `plotting.plot_information_table(...)`.
+
+`lag` is the observation-lag count used for Ljung-Box autocorrelation diagnostics and Newey-West-adjusted IC t-statistics in the information summary tables.
+
+**Functions from `performance.py` called**
+
+- `factor_information_coefficient(...)` (non-tear-sheet path; called once for each `ic_type` in `["spearman", "pearson"]`)
+
+**How `group_neutral` and `by_group` are used**
+
+- `group_neutral`:
+  - passed as `group_adjust=group_neutral` to `performance.factor_information_coefficient(...)`;
+  - when `True`, IC is computed on group-demeaned forward returns so results reflect signal skill beyond group-level return effects.
+- `by_group`:
+  - passed as `by_group=by_group` to `performance.factor_information_coefficient(...)`;
+  - when `True`, IC outputs are computed separately by group (index includes group level), and summaries returned by this wrapper remain keyed by IC type (`ic_spearman`, `ic_pearson`) with grouped structure preserved.
+
+**Example output**
+
+`information_analysis_wrapper(...)` returns a dictionary like:
+
+```python
+{
+    "ic_spearman": pd.DataFrame(...),  # summary metrics by horizon
+    "ic_pearson": pd.DataFrame(...),   # summary metrics by horizon
+}
+```
+
+Representative snippet (`ic_spearman`):
+
+| metric | 1D | 5D |
+| --- | ---: | ---: |
+| IC Mean (spearman) | 0.036 | 0.051 |
+| IC Std. | 0.118 | 0.134 |
+| Risk-Adjusted IC (ICIR) | 0.305 | 0.381 |
+| t-stat(IC) | 2.44 | 3.12 |
+| p-value(IC) | 0.015 | 0.002 |
+
+`ic_pearson` has the same summary-row structure, with values computed using Pearson correlation.
+
+### `turnover_analysis_wrapper`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `turnover_analysis_wrapper(data: pd.DataFrame, turnover_period: int, period_unit: str, tables_as_figures: bool = True, tear_sheet_filepath: str = None, turnover_period_labels: Mapping[int, str] | None = None) -> dict[str, pd.DataFrame]`
+
+Runs turnover diagnostics for a validated whole-day observation lag and returns:
+- `turnover`
+- `factor_autocorr`
+
+It parses/validates the requested period with `utils._coerce_timedelta(...)`, computes quantile turnover and factor-rank autocorrelation, and optionally writes a turnover tear sheet.
+
+**Behavior of `tear_sheet_filepath`**
+
+- If `tear_sheet_filepath` is `None`:
+  - the wrapper computes turnover/autocorrelation and renders turnover summary tables via `plotting.plot_turnover_table(...)`.
+- If `tear_sheet_filepath` is provided:
+  - the wrapper still computes and returns the same `turnover` and `factor_autocorr` objects;
+  - additionally it calls `tears.create_turnover_tear_sheet(..., save_file=tear_sheet_filepath, turnover_period_labels=...)` to save the turnover tear-sheet image to that path.
+
+**Functions from `performance.py` called**
+
+- `quantile_turnover(...)` (called once per quantile, then concatenated into one DataFrame)
+- `factor_rank_autocorrelation(...)`
+
+**Example input (`data`)**
+
+| date | asset | factor_quantile |
+| --- | --- | ---: |
+| 2026-01-02 | AAPL | 5 |
+| 2026-01-02 | MSFT | 1 |
+| 2026-01-03 | AAPL | 4 |
+| 2026-01-03 | MSFT | 1 |
+| 2026-01-06 | AAPL | 5 |
+| 2026-01-06 | MSFT | 2 |
+
+Example call: `turnover_analysis_wrapper(data, turnover_period=1, period_unit="D")`
+
+**Example output**
+
+Returned dictionary shape:
+
+```python
+{
+    "turnover": pd.DataFrame(...),      # index: date, columns: quantiles (1..Q)
+    "factor_autocorr": pd.Series(...),  # index: date
+}
+```
+
+Representative snippets:
+
+`turnover`
+
+| date | 1 | 2 | 3 | 4 | 5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2026-01-03 | 0.00 | NaN | NaN | 1.00 | 1.00 |
+| 2026-01-06 | 1.00 | 1.00 | NaN | 1.00 | 1.00 |
+
+`factor_autocorr`
+
+| date | value |
+| --- | ---: |
+| 2026-01-03 | 0.50 |
+| 2026-01-06 | -0.25 |
+
+### `full_tear_sheet_wrapper`
+[Back to TOC](#table-of-contents)
+
+**Signature:** `full_tear_sheet_wrapper(data: pd.DataFrame, factors: list[str], fwd_rtrn_cols: list[str], output_dir: str, long_short: bool = True, group_neutral: bool = False, by_group: bool = False, turnover_period: int = 1, period_unit: str = 'D', tables_as_figures: bool = True, quantiles: int | Sequence[float] | None = 5, bins: int | Sequence[float] | None = None, lag: int = 6, periods_per_year: float | Mapping[str, float] | None = None, turnover_period_labels: Mapping[int, str] | None = None, binning_by_group: bool = False, equal_weight: bool = False) -> dict[str, pd.DataFrame]`
+
+High-level orchestrator for multi-factor analysis.
+
+**Behavior**
+- Validates factor presence, forward-return column agreement, and quantile/bin configuration.
+- Computes IC, return, and turnover outputs per factor.
+- Saves per-factor tear-sheet images into `output_dir`.
+- Uses `lag` as the observation-lag count for IC diagnostics (Ljung-Box and Newey-West) by forwarding it to `information_analysis_wrapper(...)`.
+- Returns aggregated tables across factors:
+  - `ic_spearman`, `ic_pearson`
+  - `return_summary`, `mean_return_by_q`, `std_err_by_q`
+  - `turnover`, `factor_autocorr`
+
+**How `long_short`, `group_neutral`, and `by_group` are used**
+
+These three flags are forwarded into the per-factor wrappers:
+
+- `return_analysis_wrapper(..., long_short=..., group_neutral=..., by_group=...)`
+- `information_analysis_wrapper(..., group_neutral=..., by_group=...)`
+
+Effects by flag:
+
+- `long_short`:
+  - affects only the returns-analysis branch;
+  - controls whether forward returns are demeaned / evaluated in long-short style via `return_analysis_wrapper`.
+- `group_neutral`:
+  - affects both returns and IC branches;
+  - in returns analysis, forwarded as group-adjust/group-neutral behavior;
+  - in information analysis, forwarded as group-adjusted IC behavior.
+- `by_group`:
+  - affects both returns and IC branches by requesting grouped breakout outputs;
+  - grouped structure appears in returned quantile-return and IC summary tables when enabled.
+
+These flags are **not** used by the turnover branch in this wrapper (`turnover_analysis_wrapper` is controlled by turnover-period inputs instead).
+
+**Example input**
+
+`data` (columns shown minimally):
+
+| date | asset | value | momentum | 1D | 5D | group |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 2026-01-02 | AAPL | 1.20 | 0.90 | 0.010 | 0.021 | Tech |
+| 2026-01-02 | MSFT | -0.40 | -0.70 | -0.004 | -0.008 | Tech |
+| 2026-01-03 | AAPL | 0.80 | 0.50 | 0.006 | 0.018 | Tech |
+| 2026-01-03 | MSFT | -0.20 | -0.60 | 0.001 | 0.004 | Tech |
+
+Example call:
+
+```python
+result = full_tear_sheet_wrapper(
+    data=data,
+    factors=["value", "momentum"],
+    fwd_rtrn_cols=["1D", "5D"],
+    output_dir="reports/tears",
+    quantiles=5,
+    lag=6,
+)
+```
+
+**Example output**
+
+Returned dictionary keys:
+
+```python
+{
+    "ic_spearman": pd.DataFrame(...),
+    "ic_pearson": pd.DataFrame(...),
+    "return_summary": pd.DataFrame(...),
+    "mean_return_by_q": pd.DataFrame(...),
+    "std_err_by_q": pd.DataFrame(...),
+    "turnover": pd.DataFrame(...),
+    "factor_autocorr": pd.DataFrame(...),
+}
+```
+
+Representative snippets:
+
+`return_summary` (one block per factor)
+
+| factor | metric | 1D | 5D |
+| --- | --- | ---: | ---: |
+| value | Ann. Alpha | 0.082 | 0.095 |
+| value | Beta | 0.037 | 0.041 |
+| momentum | Ann. Alpha | 0.061 | 0.088 |
+| momentum | Beta | 0.022 | 0.035 |
+
+`ic_spearman`
+
+| factor | horizon | IC Mean (spearman) | IC Std. | Risk-Adjusted IC (ICIR) |
+| --- | --- | ---: | ---: | ---: |
+| value | 1D | 0.036 | 0.118 | 0.305 |
+| value | 5D | 0.051 | 0.134 | 0.381 |
+| momentum | 1D | 0.029 | 0.121 | 0.240 |
+| momentum | 5D | 0.047 | 0.129 | 0.364 |
+
+`turnover` (after reset/index merge inside wrapper)
+
+| factor | date | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| value | 2026-01-03 | 0.00 | NaN | NaN | 1.00 | 1.00 |
+| momentum | 2026-01-03 | 0.50 | NaN | NaN | 0.50 | 1.00 |
