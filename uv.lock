@@ -1017,6 +1017,7 @@ provides-extras = ["test", "dev", "doc", "yfinance", "datareader"]
 [package.metadata.requires-dev]
 dev = [
     { name = "pdoc", specifier = ">=15.0.4" },
+    { name = "pytest", specifier = ">=9.1.1" },
     { name = "pytz", specifier = ">=2026.3.post1" },
 ]
 
@@ -2835,12 +2836,15 @@ requires-dist = [
     { name = "sphinx-copybutton", marker = "extra == 'docs'" },
     { name = "sphinx-markdown-tables", marker = "extra == 'docs'" },
     { name = "tox", marker = "extra == 'test'", specifier = ">=4.4.0" },
-    { name = "zipline-reloaded", marker = "extra == 'dev'", editable = "../zipline-reloaded" },
 ]
 provides-extras = ["test", "dev", "docs"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "setuptools-scm", specifier = ">=10.3.4" }]
+dev = [
+    { name = "parameterized", specifier = ">=0.9.0" },
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "setuptools-scm", specifier = ">=10.3.4" },
+]
 
 [[package]]
 name = "pygments"
