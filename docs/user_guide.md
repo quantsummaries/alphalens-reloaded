@@ -49,6 +49,7 @@ Code repository: https://github.com/quantsummaries/alphalens-reloaded
   - [`information_analysis_wrapper`](#information_analysis_wrapper)
   - [`turnover_analysis_wrapper`](#turnover_analysis_wrapper)
   - [`full_tear_sheet_wrapper`](#full_tear_sheet_wrapper)
+- [Appendix: Summary of flags](#appendix-summary-of-flags)
 
 ## Data model
 [Back to TOC](#table-of-contents)
@@ -1547,3 +1548,25 @@ Representative snippets:
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | value | 2026-01-03 | 0.00 | NaN | NaN | 1.00 | 1.00 |
 | momentum | 2026-01-03 | 0.50 | NaN | NaN | 0.50 | 1.00 |
+
+## Appendix: Summary of flags
+[Back to TOC](#table-of-contents)
+
+This appendix condenses flag usage across wrapper, tears, and performance layers.
+
+| Flag | Main purpose | Where typically passed | Low-level effect |
+|---|---|---|---|
+| `long_short` | User-facing long/short switch | `wrapper.*`, `tears.*` | forwarded as `demeaned=...` |
+| `demeaned` | Universe-level demeaning control | `performance.*` | affects return summaries and factor-weight construction |
+| `group_neutral` | User-facing group-neutral switch | `wrapper.*`, `tears.*` | forwarded as `group_adjust=...` |
+| `group_adjust` | Group-level adjustment control | `performance.*` | affects IC, quantile returns, and factor-weight construction |
+| `by_group` | Grouped breakout of outputs | `performance.*`, `tears.*`, plotting | changes aggregation/report shape by group |
+
+**Alias mapping**
+- `long_short` -> `demeaned`
+- `group_neutral` -> `group_adjust`
+
+**Practical distinction**
+- Use `long_short` / `demeaned` for long/short-style demeaning behavior.
+- Use `group_neutral` / `group_adjust` for group-neutral adjustments.
+- Use `by_group` to split results by group; it does not itself construct neutralized weights.
