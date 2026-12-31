@@ -1460,6 +1460,24 @@ High-level orchestrator for multi-factor analysis.
   - `return_summary`, `mean_return_by_q`, `std_err_by_q`
   - `turnover`, `factor_autocorr`
 
+#### Difference between `full_tear_sheet_wrapper()` and `create_full_tear_sheet()`
+
+- **Role and scope**
+  - `create_full_tear_sheet()` is a single-factor plotting entry point.
+  - `full_tear_sheet_wrapper()` is a multi-factor batch orchestrator that runs the three wrappers per factor.
+- **Input expectations**
+  - `create_full_tear_sheet()` expects one already-clean `factor_data` input.
+  - `full_tear_sheet_wrapper()` takes a raw multi-factor dataset plus `factors` and `fwd_rtrn_cols`, validates them, and cleans each factor via `utils.get_clean_factor(...)`.
+- **Output contract**
+  - `create_full_tear_sheet()` returns `None` and focuses on rendering tear-sheet visuals.
+  - `full_tear_sheet_wrapper()` returns aggregated `DataFrame` outputs (`ic_*`, return summaries, turnover/autocorrelation) with a `factor` column.
+- **File/output handling**
+  - `create_full_tear_sheet()` has no top-level `save_file` argument.
+  - `full_tear_sheet_wrapper()` creates `output_dir` and writes per-factor IC/returns/turnover tear-sheet files via the three wrapper calls.
+- **Included reporting step**
+  - `create_full_tear_sheet()` explicitly calls `plot_quantile_statistics_table(...)`.
+  - `full_tear_sheet_wrapper()` does not directly include that quantile-statistics table call.
+
 **How `long_short`, `group_neutral`, and `by_group` are used**
 
 These three flags are forwarded into the per-factor wrappers:

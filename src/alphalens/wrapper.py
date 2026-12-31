@@ -15,7 +15,9 @@ def factor_data_to_port_rets(factor_data: pd.DataFrame,
                              demeaned: bool = True,
                              group_adjust: bool = False,
                              equal_weight: bool = True) -> pd.DataFrame:
-    """Compute portfolio returns for each feature and forward-return horizon.
+    """Compute portfolio returns for each feature and forward-return horizon. Both the input DataFrame factor_data
+    and the output DataFrame are long tables. Essentially a wrapper around performance.factor_returns() that computes
+    portfolio returns for each feature in factor_data.
 
     Args:
         factor_data: A Pandas DataFrame indexed by ("date", "asset") with
@@ -130,6 +132,9 @@ def return_analysis_wrapper(data: pd.DataFrame,
                                                               equal_weight=equal_weight)
         print(f"\n*** Returns tear sheet saved to {tear_sheet_filepath}")
     else:
+        # The "else" branch is essentially a simplified summary-table subset of create_returns_tear_sheet(): it computes
+        # the same core return stats needed for plot_returns_table(...) and returns rtrns_tbl, but skips the full
+        # tear-sheet plotting/saving/display flow.
         factor_returns = performance.factor_returns(
             data, long_short, group_neutral, equal_weight=equal_weight)
         alpha_beta = performance.factor_alpha_beta(
@@ -198,6 +203,9 @@ def information_analysis_wrapper(data: pd.DataFrame,
         )
         print(f"\n*** Information tear sheet saved to {tear_sheet_filepath}")
     else:
+        # The "else" branch is essentially a simplified summary-table subset of create_information_tear_sheet(): it
+        # computes the same core IC stats needed for plot_information_table(...) and returns them, but skips the full
+        # tear-sheet plotting/saving/display flow.
         summaries = {}
         for ic_type in ["spearman", "pearson"]:
             daily_ic = performance.factor_information_coefficient(
@@ -269,6 +277,9 @@ def turnover_analysis_wrapper(data: pd.DataFrame,
         print(f"\n*** Turnover tear sheet saved to {tear_sheet_filepath}")
 
     else:
+        # The "else" branch is essentially a simplified summary-table subset of create_turnover_tear_sheet(): it
+        # computes the same core turnover stats needed for plot_turnover_table(...) and returns them, but skips the
+        # full tear-sheet plotting/saving/display flow.
         plotting.plot_turnover_table(
             pd.DataFrame({turnover_period_obs: factor_autocorr}),
             {turnover_period_obs: quantile_turnover},
@@ -297,6 +308,18 @@ def full_tear_sheet_wrapper(data: pd.DataFrame,
                             binning_by_group: bool = False,
                             equal_weight: bool = False) -> dict[str, pd.DataFrame]:
     """Wrapper for alphalens full tear sheet function.
+
+    Beyond calling information_analysis_wrapper(), return_analysis_wrapper(), and turnover_analysis_wrapper(),
+    full_tear_sheet_wrapper() mainly adds orchestration + data prep + aggregation:
+        • Input validation: checks factors non-empty, factor columns exist, exactly one of quantiles/bins,
+          binning_by_group requires group, and forward-return columns match fwd_rtrn_cols.
+        • Output management: creates output_dir and builds per-factor filenames for each tear-sheet image.
+        • Per-factor preprocessing: for each factor, renames it to factor and runs utils.get_clean_factor(...)
+          (quantization/binning and optional group-wise binning) before return/turnover analysis.
+        • Multi-factor batching: runs all three analyses for each factor automatically.
+        • Result shaping: injects a factor column into each returned table and concatenates all factors’ outputs
+          into unified DataFrames in one result dict.
+
     Args:
         data (pd.DataFrame): Factor data in the format expected by alphalens, with the multi-index of ['date', 'asset'].
         factors (list[str]): List of factor column names to analyze.
